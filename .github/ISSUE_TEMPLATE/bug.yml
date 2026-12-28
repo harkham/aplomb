@@ -1,0 +1,34 @@
+name: Bug
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public: leave out addresses, share links and photos of a home you would not post online.
+        For a security problem, use [a private report](https://github.com/harkham/aplomb/security/advisories/new) instead.
+        French is welcome too.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Aplomb
+      description: At the bottom of the settings (Réglages), for example 1.0.0.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      description: How Aplomb runs (npm, Docker, Kubernetes), and the browser or phone if the problem is on screen.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages from the terminal
+      render: text

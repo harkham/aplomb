@@ -1,0 +1,45 @@
+name: CI
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUSKY: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  # The image, started the way the README says.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f deploy/Dockerfile -t ghcr.io/harkham/aplomb:latest .
+      - run: docker compose config --quiet
+      - run: docker compose up --detach --wait --wait-timeout 60 --pull never
+      - name: The interface and the API answer, and Codex is there
+        run: |
+          curl -fsS http://localhost:4173/ | grep '<title>Aplomb'
+          curl -fsS http://localhost:4173/api/projects
+          docker compose exec -T aplomb codex --version
+      - name: The projects survive a new container
+        run: |
+          curl -fsS http://localhost:4173/api/projects -H 'Origin: http://localhost:4173' --json '{"name":"Kept"}'
+          docker compose up --detach --wait --wait-timeout 60 --pull never --force-recreate
+          curl -fsS http://localhost:4173/api/projects | grep '"name":"Kept"'
+      - if: failure()
+        run: docker compose logs
