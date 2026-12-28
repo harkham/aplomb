@@ -1,0 +1,58 @@
+import type { Zone } from './types.ts'
+
+/** Teintes proposées. Les RAL n'ont pas de valeur officielle à l'écran : ce sont des équivalents approchés. */
+const list = (text: string): { color: string; name: string }[] => text.trim().split('\n').map((l) => ({ color: l.trim().slice(0, 7), name: l.trim().slice(8) }))
+
+const WALLS = list(`
+  #ece6d8 blanc cassé
+  #e0cfae sable clair
+  #d9c7a3 ton pierre
+  #cfb78c sable
+  #d3a85f ocre jaune
+  #d9bfa6 rosé
+  #d0a084 rose ocré
+  #b39572 terre
+  #c9c6be gris clair
+  #a8a69f gris moyen
+`)
+export const PAINTS: Record<Zone, { color: string; name: string }[]> = {
+  mur: WALLS,
+  soubassement: WALLS,
+  toit: list(`
+    #3b424b bleu-noir
+    #383e42 anthracite
+    #5a5f66 gris ardoise
+    #8b9196 gris zinc
+    #5c4034 brun
+    #7d4636 rouge vieilli
+    #9c4a32 rouge
+    #b8936a paille
+  `),
+  menuiserie: list(`
+    #f1ece1 RAL 9010 blanc pur
+    #e6d2b5 RAL 1015 ivoire clair
+    #cbd0cc RAL 7035 gris clair
+    #b5b0a1 RAL 7032 gris silex
+    #6b665e RAL 7039 gris quartz
+    #383e42 RAL 7016 gris anthracite
+    #0a0a0d RAL 9005 noir foncé
+    #637d96 RAL 5014 bleu pigeon
+    #6093ac RAL 5024 bleu pastel
+    #004f7c RAL 5010 bleu gentiane
+    #1f3855 RAL 5003 bleu saphir
+    #8a9977 RAL 6021 vert pâle
+    #0f4336 RAL 6005 vert mousse
+    #27352a RAL 6009 vert sapin
+    #6b1c23 RAL 3004 rouge pourpre
+    #59191f RAL 3005 rouge vin
+    #5a3a29 RAL 8011 brun noisette
+    #442f29 RAL 8017 brun chocolat
+  `),
+  sol: list(`
+    #cdbd9c beige
+    #c9a76a doré
+    #9a6a55 terre cuite
+    #8d8f8e gris
+    #3a3b3c noir
+  `),
+}

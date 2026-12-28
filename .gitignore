@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+# The projects, their photos and the settings.
+data/
+# Your own installation: the values deploy/ reads, and private notes.
+deploy/config.env
+private/

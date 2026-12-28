@@ -1,0 +1,57 @@
+{
+  "name": "aplomb",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "See a house after its renovation, before the work starts.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harkham/aplomb.git"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "vite build --logLevel warn && node server/index.ts",
+    "partage": "vite build --logLevel warn && HOST=0.0.0.0 node server/index.ts",
+    "dev": "trap 'kill 0' EXIT; node --watch server/index.ts & vite",
+    "build": "vite build --logLevel warn",
+    "typecheck": "tsc",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test",
+    "prepare": "node -e \"if (require('node:fs').existsSync('.git') && require('node:fs').existsSync('node_modules/husky')) import('husky').then(m => m.default())\""
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource/national-park": "^6.0.1",
+    "@hono/node-server": "^2.2.0",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "fflate": "^0.8.4",
+    "hono": "^5.0.6",
+    "leaflet": "^1.9.4",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "husky": "^9.1.7",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "commitlint": {
+    "extends": [
+      "@commitlint/config-conventional"
+    ]
+  }
+}

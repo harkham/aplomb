@@ -1,0 +1,115 @@
+import { ZONE_INFO, type Material, type Picture, type Size, type Surface } from './types.ts'
+
+export interface CatalogItem {
+  /** Aussi le nom de l'image dans web/public/catalogue/. */
+  id: string
+  surface: Surface
+  name: string
+  notes: string
+  size?: Size
+  /** Faut-il créer un encadrement autour, comme pour une ouverture percée dans un mur ? */
+  surround?: boolean
+}
+
+const list = (surface: Surface, items: [id: string, name: string, notes: string][]): CatalogItem[] =>
+  items.map(([id, name, notes]) => ({ id, surface, name, notes }))
+
+const elements = (items: [id: string, name: string, w: number, h: number, notes: string, surround?: boolean][]): CatalogItem[] =>
+  items.map(([id, name, w, h, notes, surround = true]) => ({ id, surface: 'element', name, notes, size: { w, h }, surround }))
+
+/** Finitions et ouvertures prêtes à essayer. Les échantillons sont des images de synthèse. */
+export const CATALOG: CatalogItem[] = [
+  ...list('mur', [
+    ['pierres-vues', 'Enduit à pierres vues, sable', 'Enduit à la chaux ton sable, à fleur de pierre : une partie des pierres reste visible.'],
+    ['chaux-talochee', 'Enduit à la chaux taloché, sable', 'Enduit à la chaux couvrant, finition talochée, ton sable chaud. Aucune pierre visible.'],
+    ['gratte-blanc', 'Enduit gratté, blanc cassé', 'Enduit couvrant, finition grattée à grain fin, blanc cassé.'],
+    ['gratte-gris', 'Enduit gratté, gris clair', 'Enduit couvrant, finition grattée à grain fin, gris clair.'],
+    ['rejointoiement', 'Pierre rejointoyée, joints clairs', 'Les pierres existantes restent entièrement visibles, nettoyées, avec des joints neufs beige clair.'],
+    ['bardage-meleze', 'Bardage bois vertical, mélèze', 'Lames verticales de mélèze naturel, ton miel, largeur environ 13 cm.'],
+    ['bardage-noir', 'Bardage à claire-voie, noir', 'Lames verticales ajourées noir anthracite, largeur environ 7 cm.'],
+    ['brique', 'Brique rouge', 'Briques de terre cuite traditionnelles (22 x 6 cm), joints clairs.'],
+  ]),
+  ...list('toit', [
+    ['ardoise', 'Ardoise naturelle', 'Ardoise naturelle bleu-noir, 32 x 22 cm, pose au crochet.'],
+    ['ardoise-fibre', 'Ardoise fibres-ciment', 'Ardoise fibres-ciment gris foncé, format régulier, aspect uniforme.'],
+    ['tuile-plate', 'Tuile plate, rouge nuancé', 'Petites tuiles plates en terre cuite, 17 x 27 cm, tons rouges et bruns mélangés.'],
+    ['tuile-mecanique', 'Tuile mécanique, rouge', 'Tuiles à emboîtement en terre cuite, rouge orangé uni.'],
+    ['tuile-canal', 'Tuile canal, tons paille', 'Tuiles canal, mélange paille, rose et ocre.'],
+    ['chaume', 'Chaume', 'Couverture en roseau, ton doré grisé, faîtage traditionnel.'],
+    ['zinc', 'Zinc à joint debout', 'Bacs de zinc gris quartz, joints debout verticaux tous les 50 cm environ.'],
+    ['bac-acier', 'Bac acier, anthracite', 'Tôle nervurée mate gris anthracite, nervures verticales.'],
+  ]),
+  ...list('menuiserie', [
+    ['bleu-breton', 'Peinture bleu breton', 'Peinture satinée bleu breton vif sur les portes et volets pleins. Les vitrages et fenêtres blanches ne changent pas.'],
+    ['bleu-gris', 'Peinture gris-bleu', 'Peinture satinée gris-bleu doux sur les portes et volets pleins. Les vitrages et fenêtres blanches ne changent pas.'],
+    ['vert-sauge', 'Peinture vert sauge', 'Peinture satinée vert sauge sur les portes et volets pleins. Les vitrages et fenêtres blanches ne changent pas.'],
+    ['vert-fonce', 'Peinture vert foncé', 'Peinture satinée vert très foncé sur les portes et volets pleins. Les vitrages et fenêtres blanches ne changent pas.'],
+    ['rouge-basque', 'Peinture rouge basque', 'Peinture satinée rouge profond sur les portes et volets pleins. Les vitrages et fenêtres blanches ne changent pas.'],
+    ['gris-anthracite', 'Menuiseries gris anthracite', 'Toutes les menuiseries, cadres de fenêtres compris, en gris anthracite RAL 7016.'],
+    ['blanc', 'Menuiseries blanches', 'Toutes les menuiseries, cadres de fenêtres compris, en blanc satiné.'],
+    ['chene', 'Chêne naturel huilé', 'Toutes les menuiseries, cadres de fenêtres compris, en chêne naturel, huile mate incolore.'],
+  ]),
+  ...list('sol', [
+    ['paves-granit', 'Pavés de granit', 'Pavés de granit gris, joints clairs.'],
+    ['schiste', 'Dalles de schiste', 'Opus de dalles de schiste sombre, formes irrégulières.'],
+    ['gravier', 'Gravier beige', 'Gravier fin beige.'],
+    ['beton-desactive', 'Béton désactivé', 'Béton désactivé à gravillons beiges.'],
+    ['enrobe', 'Enrobé noir', 'Enrobé noir neuf, uniforme.'],
+    ['terrasse-bois', 'Terrasse en bois', 'Lames de terrasse en bois brun naturel.'],
+    ['calcaire', 'Dalles de calcaire', 'Grandes dalles de calcaire clair, joints fins.'],
+    ['stabilise', 'Stabilisé', 'Sable stabilisé doré, compacté.'],
+  ]),
+  ...elements([
+    ['garage-anthracite', 'Porte de garage sectionnelle, anthracite', 2.4, 2, 'Quatre grands panneaux horizontaux rainurés, gris anthracite mat RAL 7016.'],
+    ['garage-bois', 'Porte de garage battante, chêne', 2.4, 2, 'Deux vantaux en lames verticales de chêne naturel, pentures en fer forgé noir.'],
+    ['garage-blanche', 'Porte de garage à hublots, blanche', 2.4, 2, 'Sectionnelle blanche à cassettes, une rangée de petits hublots en haut.'],
+    ['baie', 'Baie vitrée coulissante', 2.4, 2.15, 'Deux vantaux coulissants, cadre fin en aluminium anthracite.'],
+    ['porte-entree', "Porte d'entrée, gris-bleu", 0.9, 2.15, 'Lames verticales peintes en gris-bleu, petit vitrage en haut.'],
+    ['fenetre', 'Fenêtre à petits bois, blanche', 1.1, 1.25, 'Deux vantaux en bois peint en blanc, trois carreaux par vantail.'],
+    ['fenetre-toit', 'Fenêtre de toit', 0.78, 0.98, 'Fenêtre de toit à cadre anthracite, dans le plan de la couverture.', false],
+    ['verriere', "Porte d'atelier vitrée, noire", 1.4, 2.15, 'Deux vantaux en acier noir à petits carreaux, bas plein.'],
+  ]),
+]
+
+export const SAMPLE = 'Échantillon du catalogue'
+
+/** Ce que peut montrer la photo d'un élément, avec une taille plausible à corriger ensuite. La première ligne qui convient l'emporte. */
+export const KINDS: { name: string; word: RegExp; size: Size; surround: boolean }[] = [
+  { name: 'Porte de garage', word: /garage/i, size: { w: 2.4, h: 2 }, surround: true },
+  { name: 'Fenêtre de toit', word: /de toit|velux/i, size: { w: 0.78, h: 0.98 }, surround: false },
+  { name: 'Fenêtre', word: /fen[êe]tre/i, size: { w: 1, h: 1.2 }, surround: true },
+  { name: 'Baie vitrée', word: /baie/i, size: { w: 2.4, h: 2.15 }, surround: true },
+  { name: 'Porte', word: /./, size: { w: 0.9, h: 2.15 }, surround: true },
+]
+export const kindOf = (name: string) => KINDS.find((k) => k.word.test(name)) ?? KINDS.at(-1)!
+
+const OWN = "d'après votre photo"
+/** Le nom d'attente d'un matériau dont on n'a que la photo. */
+export const ownName = (surface: Surface, name = '') => `${surface === 'element' ? kindOf(name).name : ZONE_INFO[surface].name}, ${OWN}`
+export const isUnnamed = (m: Material) => m.name.endsWith(OWN)
+
+/**
+ * Dès que l'utilisateur met sa propre photo sur un matériau du catalogue, c'est un autre produit : l'échantillon, son nom
+ * et sa description diraient le contraire de la photo. Renvoie les photos à effacer.
+ */
+export function makeOwn(m: Material) {
+  const own = m.photos.filter((x) => x.name !== SAMPLE)
+  if (!own.length || !CATALOG.some((x) => x.surface === m.surface && (x.name === m.name || x.notes === m.notes))) return []
+  const samples = m.photos.filter((x) => x.name === SAMPLE)
+  if (CATALOG.some((x) => x.notes === m.notes)) m.notes = ''
+  if (CATALOG.some((x) => x.name === m.name)) m.name = ownName(m.surface, m.name)
+  m.photos = own
+  m.since = Date.now()
+  return samples
+}
+
+/** Ajoute une photo d'exemple. Renvoie celles qu'elle remplace. */
+export function addPhoto(m: Material, photo: Picture) {
+  // Toutes ses photos avaient été retirées : ce n'est plus le même produit.
+  if (!m.photos.length) {
+    m.since = Date.now()
+    if (m.auto) Object.assign(m, { name: ownName(m.surface, m.name), auto: undefined })
+  }
+  m.photos.push(photo)
+  return makeOwn(m)
+}

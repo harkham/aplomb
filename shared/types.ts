@@ -1,0 +1,531 @@
+import type { Maquette } from './maquette.ts'
+import type { Box, Quad } from './plan.ts'
+
+export interface Picture {
+  id: string
+  /** Noms de fichiers servis sous /files/<projet>/ */
+  file: string
+  thumb: string
+  width: number
+  height: number
+  name: string
+  /** Pour une photo retouchée : l'id de la photo d'origine, au cadrage identique. */
+  root?: string
+  /** Éléments ajoutés sur cette image (porte de garage, fenêtre...), du premier au dernier. */
+  elements?: Placement[]
+  /** Avec des éléments ajoutés : l'image à montrer comme « aujourd'hui ». */
+  today?: Picture
+  /** Échantillon détouré : l'image montre l'objet seul, de face, bord à bord. */
+  cutout?: boolean
+}
+
+export const todayOf = (x: Picture) => x.today ?? x
+
+/** Dimensions en mètres. */
+export interface Size {
+  w: number
+  h: number
+}
+
+/** Un élément posé sur la photo, à sa vraie taille. */
+export interface Placement extends Size {
+  materialId: string
+  name: string
+  /** Les coins sur l'image, de 0 à 1. */
+  quad: Quad
+  /** Créer un encadrement assorti aux autres ouvertures. */
+  surround: boolean
+  /** Là où l'IA l'a vraiment dessiné. */
+  drawn?: Quad
+}
+
+/** Un pan de mur : sa place sur la photo (de 0 à 1) et sa taille réelle, en mètres. */
+export interface Wall extends Size {
+  quad: Quad
+}
+
+/** Une ouverture existante de taille connue : elle donne l'échelle du mur. Position de 0 à 1. */
+export interface Gauge {
+  x: number
+  y: number
+  width: number
+  height: number
+  /** Dimensions réelles, en mètres. La largeur est facultative. */
+  w: number | null
+  h: number
+}
+
+/** Deux images de même racine se superposent : les rendus de l'une servent à l'autre. */
+export const rootOf = (x: Picture) => x.root ?? x.id
+
+export type Status = 'queued' | 'running' | 'done' | 'error'
+
+/** Les parties de la maison qu'on peut changer, dans l'ordre de leur code sur le calque (1, 2, 3...). */
+export const ZONES = ['mur', 'soubassement', 'toit', 'menuiserie', 'sol'] as const
+export type Zone = (typeof ZONES)[number]
+/**
+ * Un matériau va sur une famille de zones : un enduit convient au mur comme au soubassement.
+ * « element » n'est pas une zone : c'est un objet qu'on place où l'on veut sur la photo.
+ */
+export type Surface = Exclude<Zone, 'soubassement'> | 'element'
+export const SURFACES: Surface[] = ['mur', 'toit', 'menuiserie', 'sol', 'element']
+
+export const surfaceOf = (z: Zone): Surface => (z === 'soubassement' ? 'mur' : z)
+export const zoneCode = (z: Zone) => ZONES.indexOf(z) + 1
+/** Écart entre deux codes dans le fichier du calque, pour qu'un arrondi ne change jamais une zone. */
+export const CODE_STEP = 40
+
+export const ZONE_INFO: Record<Zone | 'element', { name: string; the: string; of: string; color: string }> = {
+  mur: { name: 'Murs', the: 'les murs', of: 'des murs', color: '#e2603a' },
+  soubassement: { name: 'Bas de mur', the: 'le bas de mur', of: 'du bas de mur', color: '#a24bc4' },
+  toit: { name: 'Toiture', the: 'la toiture', of: 'de la toiture', color: '#2f86e8' },
+  menuiserie: { name: 'Portes et volets', the: 'les portes et volets', of: 'des portes et volets', color: '#26a869' },
+  sol: { name: 'Sol', the: 'le sol', of: 'du sol', color: '#e3b23c' },
+  element: { name: 'Éléments ajoutés', the: 'les éléments ajoutés', of: 'des éléments ajoutés', color: '#d6336c' },
+}
+
+/** Recollage de plusieurs photos en une seule vue. */
+export interface Assembly {
+  id: string
+  status: Status
+  photoIds: string[]
+  picture?: Picture
+  error?: string
+  startedAt?: number
+}
+
+/** Photo modifiée avant travaux : par une phrase (« enlève la voiture »), ou en y plaçant un élément. */
+export interface Retouch {
+  id: string
+  status: Status
+  /** L'image retouchée, figée au moment de la demande. */
+  from: Picture
+  /** La demande, ou de simples précisions s'il s'agit d'un élément. */
+  text: string
+  element?: Placement
+  /** Id de la retouche dont celle-ci reprend l'élément à une autre place. */
+  replaces?: string
+  /** Id de la retouche d'une autre photo dont celle-ci reprend l'élément, au même endroit du mur. */
+  like?: string
+  /** Codex a dessiné l'élément à plus de 15 cm de la place demandée. */
+  moved?: boolean
+  /** Masque dessiné par l'utilisateur : seul cet endroit change. */
+  area?: string
+  /** Sans masque : ce que l'IA a compris de la demande, en fractions de l'image. */
+  target?: Box[]
+  picture?: Picture
+  error?: string
+  startedAt?: number
+}
+
+/** Une longueur connue, tracée sur l'image, d'où se déduisent les surfaces. Positions de 0 à 1. */
+export interface Scale {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  meters: number
+  /** Pente du toit en degrés : de face, un toit incliné paraît moins haut qu'il n'est. */
+  pitch: number
+}
+
+/** Le calque des zones : pour chaque pixel d'une image, la zone à laquelle il appartient. */
+export interface Layer {
+  id: string
+  pictureId: string
+  status: Status
+  /** Change de nom à chaque enregistrement. Absent tant que le premier repérage n'est pas fini. */
+  file?: string
+  /** Part de l'image couverte par chaque zone, de 0 à 1. */
+  shares: Partial<Record<Zone, number>>
+  scale?: Scale
+  auto?: AutoSize
+  error?: string
+  startedAt?: number
+}
+
+/** Les surfaces trouvées sans rien mesurer à la main. */
+export interface AutoSize {
+  /** De quoi elles dépendent : le calque et le repère. Un changement les fait recalculer. */
+  key: string
+  /** En m². */
+  areas: Partial<Record<Zone, number>>
+  /** Part des portes et volets qui porte la peinture principale : ni les vitres, ni les cadres d'une autre couleur. */
+  paint: number
+  /** L'échelle vient d'une porte supposée de hauteur courante, pas d'une vraie mesure. */
+  guess: boolean
+}
+
+/** Une partie repeinte sans Codex. Couleurs en #rrggbb. */
+export interface Tint {
+  to: string
+  /** « RAL 5014, bleu pigeon », ou « ocre jaune ». */
+  name: string
+  /** La couleur à changer. Absente : la couleur principale de cette partie. */
+  from?: string
+}
+export type Tints = Partial<Record<Zone, Tint>>
+
+/** Ce qui est posé sur chaque zone : l'id d'un rendu. */
+export type Picks = Partial<Record<Zone, string>>
+
+/** L'aspect d'une façade : les rendus posés, et les parties repeintes par-dessus. */
+export interface Look {
+  picks: Picks
+  tints?: Tints
+}
+
+/** Les changements d'une autre photo, en train d'être repris sur celle-ci. */
+export interface Copy {
+  id: string
+  status: Status
+  /** La photo d'où ils viennent. */
+  from: string
+  /** Ce que cette photo ne montre pas : il n'y avait rien à y changer. */
+  skipped: string[]
+  /** Ce qu'on voyait avant, pour pouvoir y revenir. */
+  before?: Pick<Work, 'picks' | 'tints' | 'shown'>
+  error?: string
+  startedAt?: number
+}
+
+/** Où en est une photo. Chacune garde ses propres changements. */
+export interface Work extends Look {
+  /** Id de l'image montrée quand la photo a été retouchée. Absent : la photo elle-même. */
+  shown?: string
+  gauge?: Gauge
+  copy?: Copy
+}
+
+/** Un dossier : les photos d'un même côté de la maison, prises sous plusieurs angles. */
+export interface View {
+  id: string
+  name: string
+  /** Les photos pas encore rangées. Ce dossier-là se crée et disparaît tout seul. */
+  loose?: boolean
+  /** Une photo n'est que dans un seul dossier. */
+  photoIds: string[]
+  instructions: string
+  assemblies: Assembly[]
+  retouches: Retouch[]
+  layers: Layer[]
+  /** Par photo d'origine. */
+  works: Record<string, Work>
+}
+
+export interface Material {
+  id: string
+  surface: Surface
+  name: string
+  /** Le nom a été trouvé par Aplomb en regardant la photo. */
+  auto?: boolean
+  notes: string
+  photos: Picture[]
+  /** Prix posé, en euros : par m², ou à l'unité pour un élément. */
+  price: number | null
+  /** Pour un élément : sa taille courante. */
+  size?: Size
+  surround?: boolean
+  /** Quand sa photo a été remplacée : les rendus d'avant montrent un autre produit. */
+  since?: number
+}
+/** Un rendu fait avec une photo que le matériau n'a plus. */
+export const isDated = (m: Material | undefined, r: Render) => !!m?.since && (r.startedAt ?? 0) < m.since
+
+/** Un matériau posé par Codex sur une zone d'une photo. Les zones s'assemblent ensuite sans Codex. */
+export interface Render {
+  id: string
+  viewId: string
+  zone: Zone
+  materialId: string
+  status: Status
+  /** 1 = fidèle à l'échantillon, 2 = plus sobre, 3 = plus marquée. */
+  variant: number
+  label: string
+  /** L'image de départ, figée au moment du rendu. */
+  base: Picture
+  /** L'image entière produite par Codex : seule la partie du calque est montrée. */
+  picture?: Picture
+  correction?: string
+  /** Id du rendu d'une autre photo, dont celui-ci reprend l'aspect exact. */
+  like?: string
+  /** Masque dessiné par l'utilisateur : la correction ne touche que cet endroit. */
+  area?: string
+  parentId?: string
+  error?: string
+  startedAt?: number
+  seconds?: number
+}
+
+/** Une version retenue : un choix pour chaque zone d'une façade. */
+export interface Scene {
+  id: string
+  viewId: string
+  name: string
+  base: Picture
+  picks: Picks
+  tints?: Tints
+  createdAt: number
+  /** Retenue avec toute la maison : l'id de ce projet complet. */
+  variantId?: string
+}
+
+/** Un projet pour toute la maison : un choix par partie, le même sur chaque façade. */
+export interface Variant {
+  id: string
+  name: string
+  materials: Partial<Record<Zone, string>>
+  tints: Tints
+}
+/** Au-delà, les images deviennent trop petites pour se comparer. */
+export const MAX_VARIANTS = 3
+
+/** Un point sur la carte, en degrés. */
+export interface Spot {
+  lon: number
+  lat: number
+}
+
+/** Une parcelle du cadastre. */
+export interface Parcel {
+  id: string
+  prefix: string
+  section: string
+  number: string
+  /** En m². */
+  area: number
+  town: string
+  /** Ses contours : des suites de [longitude, latitude]. */
+  shape: [number, number][][]
+}
+
+/** Une photo du dossier, et l'endroit d'où elle est prise : il doit figurer sur le plan. */
+export interface Shot {
+  picture: Picture
+  from?: Spot
+}
+
+/** Le dossier de déclaration préalable, à déposer en mairie avant les travaux. */
+export interface Filing {
+  owner: string
+  address: string
+  place?: Spot
+  parcels: Parcel[]
+  /** Protections signalées par le Géoportail de l'urbanisme. Absent : pas encore cherché. */
+  alerts?: string[]
+  /** Zone du plan local d'urbanisme. */
+  zone?: string
+  /** Réponse de la mairie : le terrain est-il en secteur protégé ? */
+  guarded: boolean | null
+  /** Vide : le texte est rédigé d'après les versions choisies. */
+  summary: string
+  /** Comment les travaux seront faits, pour la notice des matériaux. */
+  execution: string
+  near?: Shot
+  far?: Shot
+  /** Pourquoi aucune photo de loin n'est possible. */
+  noFar: string
+  /** La version déposée pour chaque façade : un dossier ne montre qu'un seul projet. Vide : façade laissée de côté. */
+  scenes: Record<string, string>
+  /** Coins du mur corrigés à la main, par photo d'origine. */
+  walls: Record<string, Quad>
+}
+
+/** Un avis laissé par quelqu'un qui a reçu le lien. */
+export interface Remark {
+  id: string
+  /** L'id du projet complet ou de la version retenue dont il parle. */
+  about: string
+  name: string
+  text: string
+  /** « C'est mon préféré. » */
+  liked: boolean
+  at: number
+  read: boolean
+}
+
+/** Le lien à envoyer : on y regarde et on y donne son avis, sans pouvoir rien changer. */
+export interface Share {
+  /** Impossible à deviner : le connaître suffit pour regarder. */
+  token: string
+  /** Montrer les surfaces et le budget. */
+  figures: boolean
+}
+
+/** D'où l'on peut ouvrir le lien : partout, seulement chez soi, ou seulement sur cet ordinateur. */
+export interface Reach {
+  origin: string
+  from: 'partout' | 'wifi' | 'ici'
+}
+
+export interface Brief {
+  replace: string
+  keep: string
+}
+
+export interface Project {
+  version: 3
+  id: string
+  name: string
+  createdAt: number
+  /** Augmente à chaque modification : évite qu'une réponse ancienne écrase une récente. */
+  rev: number
+  brief: Brief
+  photos: Picture[]
+  views: View[]
+  materials: Material[]
+  renders: Render[]
+  scenes: Scene[]
+  variants?: Variant[]
+  share?: Share
+  remarks?: Remark[]
+  filing?: Filing
+  /** La maison en 3D. Absente : l'onglet n'apparaît pas. */
+  maquette?: Maquette
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  createdAt: number
+  cover: string | null
+  photos: number
+  scenes: number
+}
+
+export interface CodexModel {
+  id: string
+  name: string
+  title: string
+  hint: string
+}
+
+/** Part consommée (en %) d'une fenêtre de temps du compte ChatGPT. */
+export type Quota = { used: number; minutes: number; resetsAt: number }[]
+
+export interface CodexInfo {
+  /** Vide si tout va bien. */
+  message: string
+  models: CodexModel[]
+  model: string
+  quota: Quota | null
+}
+
+export interface Company {
+  name: string
+  contact: string
+  email: string
+  /** Image en data URL. */
+  logo: string
+}
+
+export interface Settings {
+  /** Vide : le modèle le plus économe. */
+  model: string
+  company: Company
+}
+
+export const meters = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const sizeText = ({ w, h }: Size) => `${meters(w)} x ${meters(h)} m`
+export const retouchName = (r: Retouch) => (r.element ? `${r.element.name}, ${sizeText(r.element)}` : r.text)
+
+export const isBusy = (s?: Status) => s === 'queued' || s === 'running'
+
+/** Tout ce que Codex peut être en train de faire dans un dossier. */
+export const jobsOf = (v: View) => [...v.assemblies, ...v.retouches, ...v.layers, ...Object.values(v.works).flatMap((w) => w.copy ?? [])]
+export const projectIsBusy = (p: Project) => [...p.renders, ...p.views.flatMap(jobsOf)].some((x) => isBusy(x.status))
+
+/** Nombre d'images à montrer : rendus terminés et éléments intégrés. */
+export const countResults = (p: Project) =>
+  p.renders.filter((r) => r.status === 'done').length + p.views.flatMap((v) => v.retouches).filter((r) => r.element && r.picture).length
+
+/** Une photo d'un dossier, ou une vue assemblée, telle qu'elle est maintenant. */
+export interface Angle {
+  view: View
+  /** Id de la photo d'origine : il ne change pas quand on la retouche. */
+  root: string
+  photo: Picture
+  /** L'image montrée : la photo, ou l'une de ses retouches. */
+  base: Picture
+  work: Work
+}
+
+/** Une photo et toutes ses retouches, de la plus ancienne à la plus récente. */
+export const versionsOf = (v: View, photo: Picture): Picture[] => [photo, ...v.retouches.flatMap((r) => (r.picture && rootOf(r.picture) === photo.id ? [r.picture] : []))]
+
+/** Les photos d'un dossier, dans l'ordre choisi, puis ses vues assemblées. */
+export const anglesOf = (p: Project, view: View): Angle[] =>
+  [...view.photoIds.flatMap((id) => p.photos.find((x) => x.id === id) ?? []), ...view.assemblies.flatMap((a) => a.picture ?? [])].map((photo) => {
+    const work = view.works[photo.id] ?? { picks: {} }
+    return { view, root: photo.id, photo, work, base: versionsOf(view, photo).find((x) => x.id === work.shown) ?? photo }
+  })
+
+export const angleOf = (p: Project, root: string | undefined): Angle | undefined => {
+  for (const v of p.views) {
+    const found = anglesOf(p, v).find((a) => a.root === root)
+    if (found) return found
+  }
+}
+
+export const layerOf = (v: View, base?: Picture): Layer | undefined => v.layers.find((l) => l.pictureId === base?.id)
+
+/** Ce qui change sur une partie de la maison : un rendu posé, une nouvelle teinte, ou les deux. */
+export interface Part {
+  zone: Zone
+  name: string
+  render?: Render & { picture: Picture }
+  material?: Material
+  tint?: Tint
+}
+
+/** « Enduit gratté, blanc cassé » reteinté devient « Enduit gratté, teinte ocre jaune ». */
+export function partName(zone: Zone, material?: Material, tint?: Tint) {
+  if (!tint) return material!.name
+  if (zone === 'menuiserie' && (!material || /^(peinture|menuiseries)\b/i.test(material.name))) return `Peinture ${tint.name}`
+  return `${material ? material.name.split(',')[0] : ZONE_INFO[zone].name}, teinte ${tint.name}`
+}
+
+/** Ce qu'on peut vraiment montrer : les rendus terminés faits sur cette photo, et les teintes des zones présentes sur le calque. */
+export function partsOf(p: Project, view: View, base: Picture, { picks, tints }: Look): Part[] {
+  const layer = layerOf(view, base)
+  return ZONES.flatMap((zone): Part[] => {
+    const found = p.renders.find((r) => r.id === picks[zone] && r.picture && r.status === 'done' && rootOf(r.base) === rootOf(base))
+    const material = p.materials.find((m) => m.id === found?.materialId)
+    const render = material && (found as Part['render'])
+    const tint = layer?.file && layer.shares[zone] ? tints?.[zone] : undefined
+    return render || tint ? [{ zone, render, material, tint, name: partName(zone, material, tint) }] : []
+  })
+}
+/** Une photo où quelque chose est posé, repeint ou ajouté. */
+export const isChanged = (p: Project, { view, base, work }: Angle) => partsOf(p, view, base, work).length > 0 || !!base.elements?.length
+
+/** La photo qui représente un dossier quand on parle de toute la maison : la première modifiée, sinon la première repérée. */
+export const mainAngle = (p: Project, view: View): Angle | undefined => {
+  const all = anglesOf(p, view)
+  return all.find((a) => isChanged(p, a)) ?? all.find((a) => layerOf(view, a.base)?.file) ?? all[0]
+}
+/** Une photo par dossier. Les photos pas encore rangées ne comptent que si on y a travaillé. */
+export const sidesOf = (p: Project): Angle[] => p.views.flatMap((v) => {
+  const main = mainAngle(p, v)
+  return main && (!v.loose || isChanged(p, main)) ? [main] : []
+})
+
+export const sameTint = (a?: Tint, b?: Tint) => a?.to === b?.to && a?.from === b?.from
+
+/** Surface d'une zone en m², d'après la longueur mesurée à la main, sinon d'après une porte. Le sol, vu en fuite, ne se mesure pas ainsi. */
+export function areaOf(layer: Layer | undefined, base: Picture, zone: Zone): number | null {
+  const s = layer?.scale
+  const share = layer?.shares[zone]
+  if (!share || zone === 'sol') return null
+  if (!s) return layer.auto?.areas[zone] ?? null
+  const pixels = Math.hypot((s.x2 - s.x1) * base.width, (s.y2 - s.y1) * base.height)
+  if (pixels < 5) return null
+  const flat = share * base.width * base.height * (s.meters / pixels) ** 2
+  return zone === 'toit' ? flat / Math.sin((s.pitch * Math.PI) / 180) : flat
+}
+
+/** Une estimation ne mérite pas de décimales : 2 chiffres significatifs, au m² près sous 10. */
+export const roundArea = (m2: number) => {
+  const step = m2 >= 100 ? 5 : 1
+  return Math.max(1, Math.round(m2 / step) * step)
+}

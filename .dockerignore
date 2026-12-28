@@ -1,0 +1,15 @@
+# What the image does not need, and what must never leave your machine.
+.git
+.github
+.husky
+.env*
+data
+private
+deploy/config.env
+node_modules
+dist
+docs
+examples
+test
+*.log
+.DS_Store
