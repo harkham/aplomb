@@ -20,7 +20,7 @@ Kubernetes server (k3s) reachable over SSH, with Traefik, cert-manager, Docker a
 ## Updating
 
 `git pull`, then `deploy/deploy.sh`. It waits for the images being created, and a version that does not start never
-replaces the one online. To deploy a given version, check out its tag first: `git switch --detach v1.0.0`.
+replaces the one online. To deploy a given version, check out its tag first: `git switch --detach v0.1.0`.
 
 The projects stay on the server's volume. The ones on your computer are not copied there.
 

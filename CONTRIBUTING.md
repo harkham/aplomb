@@ -15,12 +15,12 @@ screen, never technical words. `README.md` and `README.fr.md` say the same thing
 Write messages in English, in the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format. CI also
 checks the title of pull requests, because it can become the merge message.
 
-| Example | After 1.4.2 |
-| --- | --- |
-| `fix(share): keep the link after a restart` | 1.4.3 |
-| `perf(3d): build the roofs faster` | 1.4.3 |
-| `feat(catalog): add lime wash` | 1.5.0 |
-| `feat!: change the project format` | 2.0.0 |
+| Example | After 0.4.2 | After 1.4.2 |
+| --- | --- | --- |
+| `fix(share): keep the link after a restart` | 0.4.3 | 1.4.3 |
+| `perf(3d): build the roofs faster` | 0.4.3 | 1.4.3 |
+| `feat(catalog): add lime wash` | 0.5.0 | 1.5.0 |
+| `feat!: change the project format` | 0.5.0 | 2.0.0 |
 
 A `BREAKING CHANGE:` line at the end of the message also marks a breaking change.
 The types `docs`, `test`, `refactor`, `build`, `ci` and `chore` do not trigger a release on their own.
@@ -33,8 +33,8 @@ The types `docs`, `test`, `refactor`, `build`, `ci` and `chore` do not trigger a
 4. After the checks on `main`, Release Please creates the `vX.Y.Z` tag and the GitHub release, and the Docker image is
    published on `ghcr.io/harkham/aplomb` as `X.Y.Z`, `X.Y` and `latest`.
 
-Never change a version number by hand: Release Please maintains `package.json`, the lockfile, the manifest and the
-changelog. To force a number in exceptional cases, add a line such as `Release-As: 1.3.0` at the end of a commit message.
+Versions start at **0.1.0**. Never change a version number by hand: Release Please maintains `package.json`, the lockfile, the manifest and the
+changelog. To force a number in exceptional cases, add a line such as `Release-As: 0.3.0` at the end of a commit message.
 The settings of the app (Réglages) show the version and the commit it was built from.
 
 Releasing and [putting a version online](deploy/README.md) are independent.
