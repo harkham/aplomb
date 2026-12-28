@@ -1,0 +1,32 @@
+# Aplomb with Docker, from the published image. In an empty folder with this file:
+#   docker compose up -d                                      then http://localhost:4173
+#   docker compose exec aplomb codex login --device-auth      connects Codex to your ChatGPT account, once
+name: aplomb
+
+services:
+  aplomb:
+    image: ghcr.io/harkham/aplomb:${APLOMB_VERSION:-latest}
+    restart: unless-stopped
+    # Ends the processes Codex may leave behind.
+    init: true
+    environment:
+      # The only address the app accepts: the one in your browser's address bar.
+      APLOMB_URL: http://localhost:4173
+    ports:
+      # Only this computer. Aplomb has no password: never open this port to a network (see deploy/README.md).
+      - "127.0.0.1:4173:8080"
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/projects').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+
+volumes:
+  # The projects, their photos, the settings and Codex's sign-in.
+  data:
+    name: aplomb-data

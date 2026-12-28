@@ -1,0 +1,229 @@
+# Aplomb on a k3s cluster, with Traefik and cert-manager. deploy/deploy.sh replaces the words in capitals (see README.md).
+# Private: Traefik asks for a password first (the APLOMB_AUTH middleware). Anyone who gets in sees the projects and uses the
+# owner's ChatGPT plan: never remove this middleware.
+# The only exception: share links (/voir/...), on a port where the rest of the app does not exist. The address is the key.
+apiVersion: v1
+kind: Service
+metadata:
+  name: aplomb
+  namespace: APLOMB_NAMESPACE
+spec:
+  selector:
+    app: aplomb
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+    - name: partage
+      port: 81
+      targetPort: 8081
+---
+# The projects and their photos, the settings, and Codex's ChatGPT sign-in (/data/codex).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aplomb-data
+  namespace: APLOMB_NAMESPACE
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aplomb
+  namespace: APLOMB_NAMESPACE
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  # Projects are kept in memory: never two copies at once. A deployment interrupts the images being created.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: aplomb
+  template:
+    metadata:
+      labels:
+        app: aplomb
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aplomb
+          image: localhost:5000/aplomb:IMAGE_TAG
+          ports:
+            - containerPort: 8080
+            - containerPort: 8081
+          env:
+            - name: APLOMB_URL
+              value: https://APLOMB_DOMAIN
+            - name: GUEST_PORT
+              value: '8081'
+          # The app refuses unknown addresses, the container's own included: the check introduces itself as local.
+          readinessProbe:
+            httpGet: &probe
+              path: /api/projects
+              port: 8080
+              httpHeaders:
+                - { name: Host, value: localhost }
+            periodSeconds: 3
+            timeoutSeconds: 3
+          # A file for the town hall keeps the app busy for several seconds: be patient before calling it stuck.
+          livenessProbe:
+            httpGet: *probe
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          # Traefik takes a moment to learn that this container is leaving: answering a little longer avoids 502 errors.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: aplomb-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+# Only Traefik gets in. Going out: the cluster's DNS, then the internet over HTTPS (OpenAI, IGN), and nothing on the local network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aplomb
+  namespace: APLOMB_NAMESPACE
+spec:
+  podSelector:
+    matchLabels:
+      app: aplomb
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 8081 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aplomb
+  namespace: APLOMB_NAMESPACE
+  annotations:
+    cert-manager.io/cluster-issuer: APLOMB_ISSUER
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: APLOMB_AUTH,APLOMB_HEADERS
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [APLOMB_DOMAIN]
+      secretName: aplomb-tls
+  rules:
+    - host: APLOMB_DOMAIN
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: aplomb
+                port:
+                  number: 80
+---
+# The links sent to family or to a craftsperson: no account to create, and nothing to see but the shared project.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aplomb-partage
+  namespace: APLOMB_NAMESPACE
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: APLOMB_HEADERS
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [APLOMB_DOMAIN]
+      secretName: aplomb-tls
+  rules:
+    - host: APLOMB_DOMAIN
+      http:
+        paths:
+          - path: /voir
+            pathType: Prefix
+            backend:
+              service:
+                name: aplomb
+                port:
+                  number: 81
+---
+# HTTP goes to HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aplomb-http
+  namespace: APLOMB_NAMESPACE
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: APLOMB_REDIRECT
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: APLOMB_DOMAIN
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: aplomb
+                port:
+                  number: 80

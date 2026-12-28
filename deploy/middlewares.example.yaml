@@ -1,0 +1,31 @@
+# The three Traefik middlewares deploy/k8s.yaml expects, for a cluster that has none yet. Once, on the server:
+#   htpasswd -nB you > users
+#   kubectl -n aplomb create secret generic aplomb-password --from-file=users
+#   kubectl -n aplomb apply -f middlewares.example.yaml
+# Any other sign-in works too (a forwardAuth middleware, for example): put its name in APLOMB_AUTH.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: password
+spec:
+  basicAuth:
+    secret: aplomb-password
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: security-headers
+spec:
+  headers:
+    stsSeconds: 31536000
+    contentTypeNosniff: true
+    frameDeny: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
