@@ -1,0 +1,82 @@
+# Developing Aplomb
+
+Node runs the TypeScript of the server directly (22.18 or later). The server uses Hono, sharp and pdf-lib. The interface
+is written in React with Vite, three.js for the 3D view and Leaflet for the maps. There is no database: a project is a folder.
+
+[CONTRIBUTING.md](../CONTRIBUTING.md) covers commits, checks and releases. The [user guide](guide.md) describes each screen
+and its limits, in French.
+
+## Commands
+
+| Command | Role |
+| --- | --- |
+| `npm start` | build the interface, then serve everything on http://localhost:4173, for this computer only |
+| `npm run partage` | the same, open to the local network with a key in the link |
+| `npm run dev` | reload on every change, on http://localhost:5173 |
+| `npm run check` | types and tests |
+| `npm run build` | build the interface into `dist/` |
+| `node examples/maison-3d.ts <address> <project id>` | give a project an invented house, to try the 3D view |
+
+The tests run the real server on throwaway data with a fake Codex: nothing is sent to OpenAI. To work on the interface
+without spending your quota, point `CODEX_BIN` at a script of your own and `APLOMB_DATA` at a copy of your data.
+
+## Environment variables
+
+| Variable | Role |
+| --- | --- |
+| `PORT`, `HOST` | where the server listens: 4173 and 127.0.0.1 by default |
+| `APLOMB_DATA` | the data folder, `data/` by default |
+| `CODEX_BIN`, `CODEX_HOME` | the Codex command, and the folder of its sign-in |
+| `APLOMB_URL` | the public address, only behind a password asked for before the app |
+| `GUEST_PORT` | a port that only serves share links, without a password |
+
+## How an image is made
+
+1. **Zones.** Codex paints the photo in flat colors: wall, roof, joinery, ground. The result becomes a mask you can correct.
+2. **Material.** Codex redraws the photo with one material on one zone.
+3. **Assembly.** Through the mask, the server puts only that zone back on the real photo. Outside the zones that change, the
+   photo is untouched, pixel for pixel. This is also why materials combine instantly once they exist.
+
+Codex runs with its terminal, web access and connected apps turned off: a text typed in the interface cannot run
+anything on the machine.
+
+## Code layout
+
+| File | Role |
+| --- | --- |
+| `server/codex.ts` | runs `codex exec`, chooses the model, reads the quota |
+| `server/prompts.ts` | what Codex is asked: this is where the quality of the images is tuned |
+| `server/jobs.ts` | assembling, detecting zones, retouching, rendering, correcting, repeating on another photo |
+| `server/layers.ts` | the mask, and putting renders back on the real photo |
+| `server/warp.ts` | perspective: places a model on the photo, straightens an object, measures where the AI drew it |
+| `server/export.ts`, `server/presentation.ts` | PDF boards and ZIP, the presentation for a client |
+| `server/filing.ts`, `server/maps.ts` | the file for the town hall, and the IGN public services it needs |
+| `server/drawing.ts` | the line drawing of a facade, from the mask |
+| `server/share.ts` | the pages open to whoever has the link, and their comments |
+| `server/measure.ts`, `shared/prices.ts` | areas and usual prices |
+| `server/pdf.ts` | the layout all PDFs share |
+| `server/store.ts` | reading, saving and converting projects |
+| `shared/types.ts` | what a project is made of |
+| `shared/filing.ts` | which documents are required, and what they still lack |
+| `shared/wall.ts`, `shared/plan.ts` | the wall around an element, and the geometry of a wall in a photo |
+| `shared/tint.ts`, `shared/paints.ts` | repainting a photo, and the colors offered |
+| `shared/same.ts` | what changed on a photo, and what is left to repeat on another |
+| `shared/variants.ts` | whole-house projects |
+| `shared/catalog.ts` | the catalog; its samples are in `web/public/catalogue/` |
+| `shared/maquette.ts` | the format of the 3D model |
+| `web/src` | the interface; `Renders.tsx` edits a photo, `Painter.tsx` draws zones, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
+
+The interface, the comments in the code and the names stored in projects are in French.
+
+## Visual identity
+
+Everything starts from the logo (`assets/`, redrawn in `web/src/Logo.tsx`): an A shaped like a gable, stones on the left,
+render on the right, a plumb line in the middle. In French, *d'aplomb* means perfectly upright.
+
+- **Slate** `#202c35`: the house today. **Shutter blue** `#1b588f`: the project, and the buttons that move it forward.
+- **Lichen** `#e3b23c`: the plumb line, so the place where you are (tab, chosen photo, before/after cursor).
+- Labels and color swatches follow the slope of the legs of the A (27.5°).
+- On slate, the `.nuit` class switches to the dark version of the logo: white, `#7fb2e0`, lichen.
+- Titles in National Park 600, text in Atkinson Hyperlegible Next.
+
+Exported documents follow the same rules without the name Aplomb: they carry the name of the company.

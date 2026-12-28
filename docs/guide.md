@@ -1,0 +1,104 @@
+# Guide d'Aplomb
+
+Le détail de chaque écran, avec ses limites. Pour installer l'appli et la découvrir, voir le [README](../README.fr.md).
+
+## En bref
+
+1. **Photos** : créer un dossier par côté de la maison, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule.
+2. **Modifier** : ouvrir une photo, « Détecter les zones », choisir une partie de la maison, puis un matériau. Chaque partie se crée séparément, et toutes les combinaisons déjà créées s'assemblent ensuite instantanément, sans Codex. Chaque photo garde ses propres changements. « Retenir cette version » garde une combinaison.
+3. **Appliquer les mêmes changements** : sur une autre photo du dossier, l'appli propose de reprendre ce qui a été fait sur la première. Voir plus bas.
+4. **Matériaux et consignes** : un catalogue de 32 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
+5. **Partager** : un lien à envoyer à la famille ou à un artisan, une présentation en un seul fichier à envoyer au client, des planches PDF A3, ou un ZIP de toutes les images.
+
+## Reprendre les mêmes changements
+
+Sur une photo encore intacte, « Appliquer à cette photo » reprend tout ce qui a été fait sur une autre photo du même côté : zones à changer, matériaux, teintes, éléments ajoutés. Depuis la photo déjà modifiée, « Appliquer aux autres photos » en traite plusieurs d'un coup.
+
+1. Codex repère les zones de la nouvelle photo en regardant celles de la première : un mur laissé de côté là-bas l'est ici aussi.
+2. Il pose chaque matériau en regardant le rendu de la première photo, pour retrouver la même teinte et la même texture.
+3. Il cherche où se trouve chaque élément ajouté, vu de ce nouvel angle, puis l'intègre.
+
+Ce qui ne se voit pas sur la nouvelle photo est laissé de côté, et signalé. Compter une image par zone à poser et par élément ajouté, plus une si la photo n'a pas encore ses zones ; les teintes ne coûtent rien. Le résultat reste une image de synthèse, à vérifier : « Revenir comme avant » l'annule, et « Corriger » marche comme sur un rendu ordinaire.
+
+## Retoucher la photo
+
+Une phrase suffit (« enlève la voiture », « ouvre le volet »). Aplomb cherche d'abord sur la photo ce que la phrase désigne (une question de quelques secondes, sans image), l'encadre à l'écran, puis n'envoie que ce gros plan : sur une photo large, l'IA retouche sinon le mauvais volet, ou rien. On peut aussi entourer l'endroit soi-même, et annuler une retouche d'un clic.
+
+## Le nuancier
+
+Sous les matériaux, le nuancier change la couleur d'un enduit, des volets ou du toit tout de suite, sans Codex. L'appli repeint la vraie photo en gardant ses ombres et son grain. Si elle se trompe de couleur de départ, « Choisir sur la photo » désigne ce qu'il faut repeindre. Un écran ne montre jamais une teinte exacte : la choisir sur un vrai nuancier.
+
+## Toute la maison
+
+Dans « Modifier », « Toute la maison » compare jusqu'à trois projets complets côte à côte, avec leur budget : un matériau et une teinte par partie, appliqués à une photo de chaque dossier (la première modifiée). Les rendus existants resservent, et un bouton crée ceux qui manquent. « Retenir pour toute la maison » reprend le projet dans le dossier pour la mairie.
+
+## La vue 3D (essai)
+
+L'onglet « Vue 3D » montre une maquette de la maison. On tourne autour, on touche un mur, un toit, une porte ou le sol, et on change son matériau ou sa couleur, partout ou sur un seul bâtiment. Tout se calcule dans le navigateur : ni attente, ni quota. Les choix sont enregistrés à part et ne changent pas les photos.
+
+L'onglet n'apparaît que si le projet a une maquette. Elle ne se fabrique pas encore toute seule : ses mesures sont dans un fichier, envoyé à l'appli par une commande. [`examples/maison-3d.ts`](../examples/maison-3d.ts) contient une maison inventée, à essayer telle quelle puis à adapter :
+
+```sh
+node examples/maison-3d.ts http://localhost:4173 <id du projet>   # l'identifiant est dans l'adresse de la page
+```
+
+Pour une vraie maison en France, les volumes se mesurent sur le relevé laser LiDAR HD de l'IGN et le cadastre, les ouvertures et les textures d'aujourd'hui sur des photos redressées. Les morceaux de mur et de toit partent avec la maquette : supprimer une photo ne la change pas.
+
+Le rendu imite une photo. À l'ouverture, la lumière du ciel est calculée une fois pour toute la maison, en la regardant depuis 224 directions : c'est ce qui assombrit les angles, le dessous des gouttières et le fond des fenêtres (`web/src/light.ts`). Quand la vue s'arrête, vingt images décalées de moins d'un pixel s'ajoutent, puis l'image est développée comme une photo (`web/src/finish.ts`). Le soleil est réglé pour qu'une façade éclairée garde la couleur de l'échantillon, à environ 5 % près ; à l'ombre, elle est plus sombre et plus bleue, comme en vrai. Le ciel ([Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)) et l'herbe ([ambientCG](https://ambientcg.com/view?id=Grass004)) sont des photos libres de droits (CC0), et les haies au loin sont inventées.
+
+## Les surfaces et le budget
+
+L'échelle vient d'une porte de la photo, supposée haute de 2,05 m. Sur une façade vue de face, la surface est juste à 10 ou 20 % près. Vue de biais, elle peut être fausse du simple au double : mesurer alors une longueur sur place et la reporter sur la photo (« Corriger les zones », puis « Mesurer »).
+
+Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, pose comprise, relevée fin 2026 : [murs en pierre](https://www.habitatpresto.com/mag/maconnerie/prix-renovation-mur-pierre), [joints](https://www.ootravaux.fr/construction-renovation/maconnerie-fondations/maconnerie/joint-de-pierre-prix.html), [enduits](https://www.lamaisonsaintgobain.fr/facades/conseils/avant-de-vous-lancer-dans-les-travaux-de-facades/prix-enduit-m2), [bardage](https://www.lamaisonsaintgobain.fr/facades/conseils/embellissement-de-la-facade/prix-bardage-exterieur-au-m2), toiture ([1](https://www.prix-travaux-m2.com/prix-toiture.php), [2](https://info.fr/toiture-et-charpente/), [3](https://abctravaux.org/prix-m2-toiture/)), [peinture des volets](https://www.prix-travaux-m2.com/prix-peinture-volets-bois.php), [portes de garage](https://abctravaux.org/prix-porte-de-garage-sectionnelle/), fenêtres ([1](https://www.lamaisonsaintgobain.fr/guides-travaux/menuiseries-exterieures/prix-fenetre-pvc), [2](https://www.prix-pose.com/fenetre-porte-veranda)). Elles sont dans `shared/prices.ts`. L'échafaudage, la dépose et les réparations ne sont pas comptés à part.
+
+## Le lien à partager
+
+« Partager » crée une adresse secrète. On y compare avant et après sur les projets complets et les versions retenues, et on laisse un avis, qui revient dans l'appli. Rien ne s'y modifie, et Codex n'y travaille pas. « Arrêter le partage » coupe l'accès aussitôt. Avec `npm run partage`, le lien s'ouvre sur les appareils du même wifi, tant que l'appli tourne.
+
+## Les zones
+
+Elles disent quelle partie de la photo est un mur, un toit, une menuiserie ou un sol (le « calque », dans le code). Ailleurs, la vraie photo reste intacte au pixel près. Codex les détecte, et « Corriger les zones » permet de les ajuster : changer ou effacer un pan entier d'un clic, couper un mur en deux à un angle, peindre, tracer un contour. L'outil « Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
+
+## Ajouter une porte, une fenêtre
+
+Dans « Modifier », « Éléments ajoutés » pose un objet sur la photo avant que Codex ne l'intègre au mur (linteau, encadrement, seuil, ombres) :
+
+1. Prendre un modèle du catalogue, ou une photo d'un vrai produit. « Détourer » en extrait l'objet à partir de ses quatre coins, même si la photo est prise de biais.
+2. Régler sa largeur et sa hauteur en mètres, et le glisser à sa place. Les poignées des côtés changent la taille, celles des coins suivent la perspective.
+3. Vérifier le repère encadré en jaune : c'est une ouverture existante dont la taille réelle donne l'échelle du mur. Par défaut, l'appli suppose qu'une porte fait 2,05 m de haut.
+
+L'enduit et la toiture déjà créés s'adaptent autour de l'élément sans nouvel appel à Codex. L'IA peut dessiner l'élément à quelques centimètres de la place demandée ; au-delà de 15 cm, l'appli le signale. Percer un mur porteur demande l'avis d'un professionnel : l'image ne dit rien de la solidité.
+
+## Le dossier pour la mairie
+
+L'onglet « Mairie » prépare les pièces à joindre à une déclaration préalable (Cerfa 16702) : plan de situation, façades aujourd'hui et après travaux à l'échelle et cotées, insertion, photos de près et de loin, notice des matériaux en secteur protégé. Il dit lesquelles sont utiles pour ces travaux et ce qu'il manque.
+
+1. Retenir une version par côté de la maison dans « Modifier ».
+2. Trouver l'adresse, poser la maison sur la carte, toucher les parcelles du terrain.
+3. Choisir les deux photos du terrain et placer sur la carte l'endroit d'où elles sont prises.
+4. Vérifier les façades redressées, et corriger les coins du mur si une ligne penche.
+5. Télécharger le ZIP : un PDF par pièce, un PDF complet à imprimer, et le texte à recopier dans le formulaire.
+
+Le formulaire se remplit à part. Les dimensions des ouvertures ajoutées sont celles du projet, les autres sont estimées d'après la photo : elles se vérifient sur place. Rien de tout cela ne passe par Codex.
+
+## Consommation
+
+Un rendu, un repérage, une retouche ou un élément ajouté compte pour une image dans le quota ChatGPT, et prend environ une minute. Le modèle se choisit dans « Réglages », qui affiche aussi le quota déjà utilisé. Par défaut, l'appli prend Luna : le modèle ne fait que transmettre la demande au générateur d'images, le même pour tous. Seules les questions sur ce que montre une photo (où est ce volet, où va cette porte) passent par Terra, qui les comprend mieux.
+
+Comparaison du 28 décembre 2026, abonnement Plus, sur les photos d'une même maison en pierre. Le tri automatique des photos a été retiré depuis, mais il montre bien quel modèle a le meilleur œil :
+
+| Modèle | 4 images et un tri, part du quota de 5 h | Images | Façades coupées ou mélangées au tri |
+| --- | --- | --- | --- |
+| Luna | 3 % | fidèles | 3 fois sur 3 |
+| Terra | 4 % | fidèles | jamais sur 4, une petite aile oubliée une fois |
+| Sol | 4 % | fidèles, un encadrement effacé une fois sur trois | jamais sur 3 |
+| Astra | 6 % | fidèles | jamais sur 2 |
+
+Le quota ne s'affiche qu'à 1 % près. D'après les jetons et les [tarifs officiels](https://learn.chatgpt.com/docs/pricing), une image faite avec Terra coûte environ 10 % de plus qu'avec Luna, 20 % avec Sol, 70 % avec Astra.
+
+Les rendus sont des images de synthèse, et les surfaces des estimations : tout est à vérifier avant une décision ou un devis.
+
+## Données
+
+Tout est dans `data/`, ignoré par git : un dossier par projet, avec `projet.json` et les images, et `reglages.json` pour le modèle et l'entreprise. Pour sauvegarder, copier ce dossier. Un projet d'une ancienne version est converti au premier lancement, et son ancien fichier reste à côté (`projet-v2.json`). Les photos perdent leurs métadonnées (dont la position GPS) à l'arrivée. Les images utiles à un travail de Codex sont envoyées à OpenAI. Dans l'onglet « Mairie », l'adresse et la position du terrain sont envoyées aux services de l'IGN (cartes, cadastre, urbanisme), jamais les photos.
