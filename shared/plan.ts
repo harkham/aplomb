@@ -16,6 +16,13 @@ export interface Box {
 /** Matrice 3 x 3, ligne par ligne. */
 export type Matrix = [number, number, number, number, number, number, number, number, number]
 
+/** Le rang du point le plus proche de cet endroit, ou -1 s'ils sont tous à `reach` ou plus. */
+export function nearestPoint(points: Point[], at: Point, reach: number): number {
+  const away = points.map((p) => Math.hypot(p.x - at.x, p.y - at.y))
+  const n = away.indexOf(Math.min(...away))
+  return away[n] < reach ? n : -1
+}
+
 export const box = (x0: number, y0: number, x1: number, y1: number): Quad => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]
 
 /** Transforme un point du rectangle (0,0)-(w,h) en point du quadrilatère, perspective comprise. */

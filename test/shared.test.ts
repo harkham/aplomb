@@ -5,8 +5,8 @@ import { maquette } from '../examples/maison-3d.ts'
 import { CATALOG } from '../shared/catalog.ts'
 import { offset, shift } from '../shared/geo.ts'
 import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts'
-import { codeOf, copyPans, emptyPans, encircle, fromPixels, pansOfCodes, snap, split, toPixels, upright } from '../shared/pans.ts'
-import { apply, invert, isClean, plane, type Quad } from '../shared/plan.ts'
+import { codeOf, copyPans, emptyPans, encircle, fromPixels, pansOfCodes, remember, snap, split, toPixels, upright } from '../shared/pans.ts'
+import { apply, invert, isClean, nearestPoint, plane, type Quad } from '../shared/plan.ts'
 import { totalOf, usualPrice } from '../shared/prices.ts'
 import { markOf } from '../shared/spot.ts'
 import { CODE_STEP, zoneCode } from '../shared/types.ts'
@@ -99,6 +99,23 @@ test('circling a part detaches it', () => {
   const part = encircle(p, [{ x: -5, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 80 }, { x: -5, y: 80 }])
   assert.equal(at(p, 10, 40), part)
   assert.notEqual(at(p, 50, 40), part)
+})
+
+test('the hand takes the nearest point of a contour, or none if they are all too far', () => {
+  const points = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }]
+  assert.equal(nearestPoint(points, { x: 7, y: 1 }, 14), 1)
+  assert.equal(nearestPoint(points, { x: 40, y: 40 }, 14), -1)
+  assert.equal(nearestPoint([], { x: 0, y: 0 }, 14), -1)
+})
+
+test('placing many points does not make older drawings impossible to undo', () => {
+  const drawings = [1, 2, 3].map(() => emptyPans({ width: 1, height: 1 }))
+  const point = (pans: (typeof drawings)[0], n: number) => ({ pans, n })
+  let steps = [point(drawings[0], 0)]
+  for (let n = 1; n <= 100; n++) steps = remember(steps, point(drawings[1], n), 2)
+  assert.equal(steps.length, 101)
+  steps = remember(steps, point(drawings[2], 101), 2)
+  assert.deepEqual([steps[0].n, steps.length], [1, 101], 'only the oldest drawing is forgotten')
 })
 
 test('a wall left as it is stays known after saving, and can be taken back', () => {

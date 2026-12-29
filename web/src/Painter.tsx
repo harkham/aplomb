@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { codeOf, copyPans, crossed, emptyPans, encircle, freeId, insidePolygon, snap, split, upright, type Pans, type Photo } from '../../shared/pans.ts'
-import type { Box, Point } from '../../shared/plan.ts'
+import { codeOf, copyPans, crossed, emptyPans, encircle, freeId, insidePolygon, remember, snap, split, upright, type Pans, type Photo } from '../../shared/pans.ts'
+import { nearestPoint, type Box, type Point } from '../../shared/plan.ts'
 import type { Scale } from '../../shared/types.ts'
 import { useCamera, Zoom } from './camera.tsx'
 import { loadPans, panAt, stroke, tint, toPng } from './mask.ts'
@@ -16,21 +16,25 @@ const TOOLS: Record<Tool, { name: string; help: string }> = {
   pan: { name: 'Choisir', help: 'Touchez une partie de la maison, puis dites ce que c’est, ou laissez-la telle quelle.' },
   couper: { name: 'Séparer', help: 'Touchez l’angle entre deux murs, ou tirez un trait dessus même à peu près : la coupe se cale sur l’arête. Vous pouvez aussi entourer la partie à détacher.' },
   pinceau: { name: 'Pinceau', help: 'Peignez sur la photo. Zoomez pour être précis : le pinceau garde la même taille à l’écran.' },
-  contour: { name: 'Contour', help: 'Posez des points autour de la partie voulue, puis cliquez sur le premier point pour fermer.' },
+  contour: { name: 'Contour', help: 'Posez des points autour de la partie voulue, puis touchez le premier, en jaune, pour fermer. Pour corriger, faites glisser un point, ou touchez-le puis supprimez-le.' },
   mesure: { name: 'Mesurer', help: 'Tirez un trait sur une longueur connue, par exemple la hauteur d’une porte, puis indiquez sa vraie dimension.' },
   main: { name: 'Déplacer', help: 'Faites glisser la photo. La molette, ou deux doigts, servent à zoomer.' },
 }
 const HISTORY = 40
-const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'
+const [SHORTCUT, DELETE] = /Mac|iPhone|iPad/.test(navigator.platform) ? ['⌘Z', '⌫'] : ['Ctrl+Z', 'Suppr']
 /** Largeur de la photo où l'on cherche les arêtes : assez pour un angle de mur, sans suivre chaque joint. */
 const SIGHT = 1200
 /** De combien une coupe peut se décaler pour trouver l'arête, en pixels d'écran : zoomer rend donc plus précis. */
 const [NEAR, NEAR_TAP] = [26, 14]
+/** Pour saisir un point du contour, en pixels d'écran : à quelle distance, et de combien bouger avant qu'il ne suive. */
+const gripOf = (e: PointerEvent) => (e.pointerType === 'touch' ? { reach: 20, slip: 8 } : { reach: 14, slip: 3 })
 
 /** Tout ce que « Revenir en arrière » peut défaire. Une fois ici, un dessin n'est plus jamais modifié. */
 interface Step {
   pans: Pans
   line?: Scale
+  /** Le contour en cours. */
+  points: Point[]
 }
 
 /** Les parties de la maison, et la dernière case pour ne rien changer. */
@@ -84,7 +88,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const opened = useRef(blank)
   const undo = useRef<Step[]>([])
   const redo = useRef<Step[]>([])
-  const gesture = useRef<{ kind: 'paint' | 'pan' | 'measure' | 'cut'; last: Point; before?: Step; id?: number } | null>(null)
+  const gesture = useRef<{ kind: 'paint' | 'pan' | 'measure' | 'cut' | 'point'; last: Point; before?: Step; id?: number; moved?: boolean } | null>(null)
   /** La photo en petit, lue à la première coupe. */
   const sight = useRef<Promise<Photo> | null>(null)
 
@@ -96,6 +100,8 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const [opacity, setOpacity] = useState(55)
   const [cursor, setCursor] = useState<Point | null>(null)
   const [points, setPoints] = useState<Point[]>([])
+  /** Le point du contour qu'on a choisi, ou -1. */
+  const [picked, setPicked] = useState(-1)
   /** Le trait de coupe en train d'être tiré. */
   const [trace, setTrace] = useState<Point[]>([])
   /** Le pan choisi, et ce qu'il faut en dire. */
@@ -130,7 +136,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   }, [layerUrl, width, height])
   useEffect(() => { if (ready) draw() }, [ready])
 
-  const now = (): Step => ({ pans: pans.current, line })
+  const now = (): Step => ({ pans: pans.current, line, points })
   /** À appeler avant de dessiner : le dessin d'avant reste intact dans l'historique. */
   const fresh = () => {
     const before = now()
@@ -140,14 +146,18 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const show = (step: Step) => {
     pans.current = step.pans
     setLine(step.line)
+    setPoints(step.points)
+    setPicked(-1)
     setNote('')
+    // Un contour retrouvé se reprend avec son outil.
+    if (step.points.length) { setTool('contour'); setChosen(0) }
     // Le pan choisi n'existe peut-être plus.
     if (chosen && !step.pans.ids.includes(chosen)) setChosen(0)
     draw()
     setVersion((v) => v + 1)
   }
   const commit = (before: Step) => {
-    undo.current = [...undo.current.slice(1 - HISTORY), before]
+    undo.current = remember(undo.current, before, HISTORY)
     redo.current = []
     setVersion((v) => v + 1)
   }
@@ -158,9 +168,15 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     to.current.push(now())
     show(next)
   }
-  // Un contour en cours se défait point par point.
-  const back = () => (points.length ? setPoints(points.slice(0, -1)) : travel(undo, redo))
-  const forth = () => { if (!points.length) travel(redo, undo) }
+  const back = () => travel(undo, redo)
+  const forth = () => travel(redo, undo)
+  /** Change le contour en cours. Chaque point posé, déplacé ou supprimé se défait à part. */
+  const plot = (next: Point[]) => {
+    commit(now())
+    setPoints(next)
+    setPicked(-1)
+  }
+  const dropPoint = () => plot(points.filter((_, k) => k !== picked))
   /** Où dessiner : à la suite d'un pan de la même zone s'il y en a un tout près, sinon dans un nouveau. */
   const target = (near?: Point) => {
     if (!code) return 0
@@ -178,15 +194,16 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     p.off[id] = 0
     return id
   }
-  const closeContour = (list = points) => {
-    if (list.length >= 3) {
-      const before = fresh()
-      const id = target()
-      insidePolygon(pans.current, list, (from, to) => pans.current.ids.fill(id, from, to))
-      draw()
-      commit(before)
-    }
+  /** Revenir en arrière rend ensuite le contour avec ses points : on peut encore les corriger. */
+  const closeContour = () => {
+    if (points.length < 3) return
+    const before = fresh()
+    const id = target()
+    insidePolygon(pans.current, points, (from, to) => pans.current.ids.fill(id, from, to))
+    draw()
+    commit(before)
     setPoints([])
+    setPicked(-1)
   }
 
   const choose = (code: number) => {
@@ -254,7 +271,9 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   }
   /** La touche Échap lâche d'abord ce qu'on tient, puis ferme. */
   const escape = () => {
-    if (points.length) setPoints([])
+    if (gesture.current) return
+    if (picked >= 0) setPicked(-1)
+    else if (points.length) plot([])
     else if (chosen) { setChosen(0); setNote('') }
     else leave()
   }
@@ -265,7 +284,8 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     const down = (e: KeyboardEvent) => {
       if (typing(e)) return
       if (e.key === ' ') { e.preventDefault(); setSpace(true) }
-      if (e.key === 'Enter' && points.length) { e.preventDefault(); closeContour() }
+      if (e.key === 'Enter' && points.length && !gesture.current) { e.preventDefault(); closeContour() }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && picked >= 0 && !gesture.current) { e.preventDefault(); dropPoint() }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? forth() : back() }
     }
     const up = (e: KeyboardEvent) => e.key === ' ' && setSpace(false)
@@ -275,6 +295,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   })
 
   const ratio = (i: Point) => ({ x: Math.min(1, Math.max(0, i.x / width)), y: Math.min(1, Math.max(0, i.y / height)) })
+  const inside = (i: Point) => ({ x: Math.min(width, Math.max(0, i.x)), y: Math.min(height, Math.max(0, i.y)) })
   const radius = size / 2 / cam.z
 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -299,6 +320,9 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       gesture.current = { kind: 'cut', last: i }
       setNote('')
       setTrace([i])
+    } else if (tool === 'contour') {
+      const id = nearestPoint(points.map(at), s, gripOf(e).reach)
+      if (id >= 0) gesture.current = { kind: 'point', last: i, before: now(), id }
     } else if (tool === 'mesure') {
       const r = ratio(i)
       gesture.current = { kind: 'measure', last: i, before: now() }
@@ -321,6 +345,13 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     } else if (g?.kind === 'cut') {
       const next = toImage(s)
       setTrace((path) => [...path, next])
+    } else if (g?.kind === 'point') {
+      const i = toImage(s)
+      const [dx, dy] = [i.x - g.last.x, i.y - g.last.y]
+      if (!g.moved && Math.hypot(dx, dy) * cam.z < gripOf(e).slip) return
+      g.moved = true
+      setPicked(g.id!)
+      setPoints(g.before!.points.map((p, k) => (k === g.id ? inside({ x: p.x + dx, y: p.y + dy }) : p)))
     } else if (g?.kind === 'measure') {
       const r = ratio(toImage(s))
       setLine((l) => l && { ...l, x2: r.x, y2: r.y })
@@ -335,13 +366,16 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       if (e.type === 'pointercancel') setTrace([])
       else cut(trace)
     }
+    if (g?.kind === 'point') {
+      if (e.type === 'pointercancel') setPoints(g.before!.points)
+      else if (g.moved) commit(g.before!)
+      else if (g.id === 0 && points.length >= 3) closeContour()
+      else setPicked(g.id === picked ? -1 : g.id!)
+    }
     if (g || e.type === 'pointercancel') return
     const i = toImage(camera.local(e))
     if (tool === 'contour') {
-      const first = points[0]
-      const closes = first && points.length >= 3 && Math.hypot(first.x - i.x, first.y - i.y) * cam.z < 14
-      if (closes) closeContour()
-      else setPoints([...points, { x: Math.min(width, Math.max(0, i.x)), y: Math.min(height, Math.max(0, i.y)) }])
+      plot([...points, inside(i)])
     } else if (tool === 'pan') {
       const id = panAt(pans.current, i, 8 / cam.z)
       setChosen(id === chosen ? 0 : id)
@@ -370,7 +404,8 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
 
   const ends = line && [at({ x: line.x1 * width, y: line.y1 * height }), at({ x: line.x2 * width, y: line.y2 * height })]
   const paint = paints.find((p) => p.code === code)
-  const change = (t: Tool) => { setTool(t); setPoints([]); setTrace([]); setChosen(0); setPointed(0); setNote('') }
+  const overPoint = tool === 'contour' && !space && cursor && nearestPoint(points.map(at), cursor, 14) >= 0
+  const change = (t: Tool) => { if (points.length) plot([]); setTool(t); setTrace([]); setChosen(0); setPointed(0); setNote('') }
 
   return (
     <dialog ref={dialog} className="painter" aria-label={title} onCancel={(e) => { e.preventDefault(); escape() }}>
@@ -378,22 +413,23 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
         <h2>{title}</h2>
       </header>
 
-      <div className={`port ${space ? 'main' : tool}`} ref={camera.port} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { setCursor(null); setPointed(0) }}>
+      <div className={`port ${space ? 'main' : tool}${overPoint ? ' on-move' : ''}`} ref={camera.port} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { setCursor(null); setPointed(0) }}>
         <div className="world" style={camera.world}>
           <img src={src} width={width} height={height} alt="" draggable={false} />
           <canvas ref={canvas} width={width} height={height} style={{ opacity: opacity / 100 }} />
         </div>
         <svg className="guides" aria-hidden="true">
           {points.length > 0 && <polygon points={points.map(at).map((p) => `${p.x},${p.y}`).join(' ')} style={{ '--c': paint?.color ?? '#fff' } as React.CSSProperties} />}
-          {points.map((p, i) => <circle key={i} className={i ? 'dot' : 'dot first'} cx={at(p).x} cy={at(p).y} r={i ? 4 : 7} />)}
+          {points.map((p, i) => <circle key={i} className={`dot${i ? '' : ' first'}${i === picked ? ' picked' : ''}`} cx={at(p).x} cy={at(p).y} r={i === picked ? 8 : i ? 5 : 7} />)}
           {trace.length > 0 && <polyline className="cut" points={trace.map(at).map((p) => `${p.x},${p.y}`).join(' ')} />}
           {tool === 'mesure' && ends && <><line className="ruler" x1={ends[0].x} y1={ends[0].y} x2={ends[1].x} y2={ends[1].y} />{ends.map((p, i) => <circle key={i} className="dot" cx={p.x} cy={p.y} r="6" />)}</>}
           {tool === 'pinceau' && cursor && !space && <circle className="brush" cx={cursor.x} cy={cursor.y} r={size / 2} />}
         </svg>
         {!ready && <p className="port-note" role="status">{failed ? 'Les zones ne se chargent pas. Fermez, puis réessayez.' : 'Chargement des zones'}</p>}
         <div className="history" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-          {(points.length > 0 || undo.current.length > 0) && <button type="button" onClick={back}><Arrow />{points.length > 0 ? 'Enlever le dernier point' : 'Revenir en arrière'} <kbd>{SHORTCUT}</kbd></button>}
-          {!points.length && redo.current.length > 0 && <button type="button" onClick={forth}><Arrow forth />Rétablir</button>}
+          {undo.current.length > 0 && <button type="button" onClick={back}><Arrow />Revenir en arrière <kbd>{SHORTCUT}</kbd></button>}
+          {picked >= 0 && <button type="button" onClick={dropPoint}>Supprimer ce point <kbd>{DELETE}</kbd></button>}
+          {redo.current.length > 0 && <button type="button" onClick={forth}><Arrow forth />Rétablir</button>}
         </div>
         <Zoom camera={camera} />
       </div>
@@ -407,7 +443,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
         {tool === 'pan' && chosen > 0 && tools.includes('couper') && <button type="button" className="quiet" onClick={() => change('couper')}>Il y a deux murs ici : les séparer</button>}
         {(tool === 'pinceau' || tool === 'contour') && <Paints paints={paints} erase={erase} value={code} onPick={setCode} />}
         {tool === 'pinceau' && <label className="slide">Taille du pinceau<input type="range" min="6" max="160" value={size} onChange={(e) => setSize(+e.target.value)} /></label>}
-        {points.length > 0 && <button type="button" className="primary" disabled={points.length < 3} onClick={() => closeContour()}>Fermer le contour</button>}
+        {points.length > 0 && <button type="button" className="primary" disabled={points.length < 3} onClick={closeContour}>Fermer le contour</button>}
         {tool === 'mesure' && (
           <div className="measure">
             <label>Longueur du trait, en mètres

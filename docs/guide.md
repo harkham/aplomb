@@ -84,7 +84,9 @@ Codex les détecte, en séparant chaque mur : une dépendance et le bâtiment de
 
 La plus petite partie est ensuite choisie toute seule : il reste à dire quoi en faire. Entre deux murs de la même pierre et dans la même lumière, il n'y a pas d'arête à trouver : la coupe suit alors le trait tel qu'il est tracé. « Revenir en arrière » annule.
 
-« Dessiner » sert à ajouter ce que Codex a oublié, au pinceau ou point par point. « Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
+« Dessiner » sert à ajouter ce que Codex a oublié, au pinceau ou point par point avec « Contour ». Tant que le contour n'est pas fermé, un point se déplace en le faisant glisser ; le toucher le choisit, et « Supprimer ce point » l'enlève. Toucher le premier point, en jaune, ferme le contour : pour le supprimer, le faire d'abord glisser un peu. Une fois le contour fermé, « Revenir en arrière » rend ses points.
+
+« Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
 
 Tous les murs à changer reçoivent le même matériau : on ne peut pas encore en poser un différent sur chacun.
 

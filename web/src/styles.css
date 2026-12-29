@@ -596,6 +596,7 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .guides polygon { fill: var(--c); fill-opacity: .35; stroke: #fff; stroke-width: 2; }
 .guides .dot { fill: #fff; stroke: var(--ardoise); stroke-width: 2; }
 .guides .first { fill: var(--lichen); }
+.guides .picked { stroke: var(--volet); stroke-width: 4; }
 .guides .ruler { stroke: var(--lichen); stroke-width: 4; }
 .guides .cut { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 8 5; filter: drop-shadow(0 0 1px #000); }
 .guides .brush { fill: rgb(255 255 255 / .12); stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000); }
