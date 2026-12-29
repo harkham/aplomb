@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/harkham/aplomb/compare/v0.1.0...v0.2.0) (2026-12-29)
+
+
+### Features
+
+* **zones:** tell each wall apart, and choose the ones to change ([8bc9cfd](https://github.com/harkham/aplomb/commit/8bc9cfd232150a516665f4d45e368d212f72baad))
+
+
+### Fixes
+
+* **codex:** ask again when the answer has no image ([916b00c](https://github.com/harkham/aplomb/commit/916b00c80202bc465182b71a1085233ed1a40639))
+
 ## 0.1.0 (2026-12-28)
 
 
