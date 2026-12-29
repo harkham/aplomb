@@ -3,6 +3,9 @@ import type { Picture } from '../../shared/types.ts'
 import { src, type Uploading } from './api.ts'
 import { Mark } from './Logo.tsx'
 
+/** La photo et les onglets se voient en même temps. Sur un téléphone, ils sont l'un sous l'autre (même limite que dans styles.css). */
+export const sideBySide = () => matchMedia('(min-width: 861px)').matches
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 
 export function Photo({ projectId, pic, alt, full, className }: { projectId: string; pic: Picture; alt: string; full?: boolean; className?: string }) {

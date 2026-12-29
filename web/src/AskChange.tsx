@@ -1,66 +1,98 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Painter } from './Painter.tsx'
+import { useEffect, useId, useRef, useState } from 'react'
+import { spotPng, type Spot } from './Spot.tsx'
+import { sideBySide } from './ui.tsx'
 
-const SPOT = [{ code: 1, name: 'À changer', color: '#d6336c' }]
-
-/** Demander un changement avec une phrase, en montrant l'endroit si on veut être précis. */
-export function AskChange({ label, placeholder, hint, submit, where = 'Conseillé pour un petit détail : Aplomb le regarde de près.', suggestions = [], image, onSubmit }: {
+/** Demander un changement avec une phrase, en entourant l'endroit sur la photo si on veut être précis. */
+export function AskChange({ label, placeholder, hint, submit, where, examples = [], size, spot, busy, onDraw, onSubmit }: {
   label: string
   placeholder: string
   hint: string
   submit: string
   /** À quoi sert de montrer l'endroit. */
-  where?: string
-  suggestions?: string[]
-  image: { src: string; width: number; height: number }
+  where: string
+  examples?: string[]
+  /** La taille de la photo, en pixels. */
+  size: { width: number; height: number }
+  spot: Spot
+  /** Aplomb travaille déjà sur cette photo : on peut écrire la suite, pas l'envoyer. */
+  busy: boolean
+  onDraw: () => void
   onSubmit: (form: FormData) => Promise<boolean>
 }) {
+  const id = useId()
+  const box = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState('')
-  const [spot, setSpot] = useState<Blob | null>(null)
-  const [painting, setPainting] = useState(false)
   const [sending, setSending] = useState(false)
-  // L'endroit marqué l'a été sur une image précise.
-  useEffect(() => setSpot(null), [image.src])
+  const { marks, setMarks, drawing } = spot
+  // L'endroit est montré, il reste à dire quoi y changer. Sur un téléphone, le clavier cacherait la photo.
+  useEffect(() => { if (marks.length && sideBySide()) box.current?.focus() }, [marks.length])
 
   const send = async () => {
     const form = new FormData()
     form.append('text', text)
-    if (spot) form.append('area', new File([spot], 'endroit.png', { type: 'image/png' }))
     setSending(true)
+    if (marks.length) form.append('area', new File([await spotPng(marks, size)], 'endroit.png', { type: 'image/png' }))
     const ok = await onSubmit(form)
     setSending(false)
-    if (ok) { setText(''); setSpot(null) }
+    if (ok) { setText(''); spot.reset() }
   }
 
   return (
-    <form className="correct" onSubmit={(e) => { e.preventDefault(); send() }}>
-      <label>{label}
-        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} autoFocus required maxLength={1000} placeholder={placeholder} />
-      </label>
-      {suggestions.length > 0 && (
-        <div className="suggestions">{suggestions.map((s) => <button type="button" key={s} onClick={() => setText(s)}>{s}</button>)}</div>
-      )}
-      <div className="row">
-        {spot
-          ? <><span className="done">Endroit marqué, le reste ne bougera pas</span><button type="button" className="quiet" onClick={() => setPainting(true)}>Le refaire</button><button type="button" className="quiet" onClick={() => setSpot(null)}>L'enlever</button></>
-          : <><button type="button" onClick={() => setPainting(true)}>Montrer l'endroit sur la photo</button><span className="hint">{where}</span></>}
+    <form className="ask" onSubmit={(e) => { e.preventDefault(); send() }}>
+      <div className={`spot${drawing || marks.length ? ' on' : ''}`} aria-live="polite">
+        {marks.length > 0 ? (
+          <>
+            <p><strong>{marks.length > 1 ? `${marks.length} endroits entourés` : 'Endroit entouré'}</strong> Le reste de la photo ne bougera pas.</p>
+            <div className="row">
+              {!drawing && <button type="button" className="quiet" onClick={onDraw}>Le revoir</button>}
+              {marks.length > 1 && <button type="button" className="quiet" onClick={() => setMarks(marks.slice(0, -1))}>Enlever le dernier</button>}
+              <button type="button" className="quiet" onClick={() => { setMarks([]); onDraw() }}>{marks.length > 1 ? 'Tout effacer' : 'Recommencer'}</button>
+            </div>
+          </>
+        ) : drawing ? (
+          <>
+            <p><strong>Entourez l'endroit sur la photo</strong> Faites-en le tour sans lâcher. Un fil ou une gouttière se suit d'un trait.</p>
+            <button type="button" className="quiet" onClick={() => spot.setDrawing(false)}>Passer : Aplomb cherchera tout seul</button>
+          </>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={onDraw}><Lasso />Entourer l'endroit sur la photo</button>
+            <p className="hint">{where}</p>
+          </>
+        )}
       </div>
-      <div className="row"><button type="submit" className="primary" disabled={sending}>{submit}</button><span className="hint">{hint}</span></div>
-      {/* Hors de la page : le formulaire peut se trouver sur un fond sombre, dont la fenêtre hériterait. */}
-      {painting && createPortal(
-        <Painter title="Où faut-il changer ?" {...image} paints={SPOT} tools={['pinceau', 'contour', 'main']} erase="Gomme" submit="Garder cet endroit"
-          onSave={async (png) => { setSpot(png); return true }} onClose={() => setPainting(false)} />,
-        document.body,
-      )}
+      <div className="field">
+        <div className="row between">
+          <label htmlFor={id}>{label}</label>
+          {examples.length > 0 && (
+            <span className="move">
+              <span>Exemples</span>
+              <select aria-label="Partir d'un exemple" value="" onChange={(e) => { setText(e.target.value); box.current?.focus() }}>
+                <option value="" disabled>Partir d'un exemple</option>
+                {examples.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </span>
+          )}
+        </div>
+        <textarea id={id} ref={box} rows={3} value={text} onChange={(e) => setText(e.target.value)} autoFocus={sideBySide()} required maxLength={1000} placeholder={placeholder} />
+      </div>
+      <button type="submit" className="primary" disabled={sending || busy}>{submit}</button>
+      <p className="hint">{hint}</p>
     </form>
   )
 }
 
+const Lasso = () => (
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+    <path d="M7.500 16.200C4.600 15.200 3 13.300 3 11c0-3.900 4-7 9-7s9 3.100 9 7-4 7-9 7c-.9 0-1.700-.1-2.500-.3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="3.600 3.200" />
+    <path d="M9.500 15.500c1.600 1.300 1 4.500-2 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+)
+
 export const RETOUCH = {
-  label: 'Que faut-il changer sur la photo ?',
+  label: 'Que faut-il changer ?',
   placeholder: 'Ex. : ouvre le volet de la fenêtre du haut à droite',
-  suggestions: ['Enlève la voiture', 'Ouvre les volets', 'Enlève les pots de fleurs', 'Enlève les fils électriques', 'Mets un ciel bleu dégagé'],
+  examples: ['Enlève la voiture', 'Ouvre les volets', 'Enlève les pots de fleurs', 'Enlève les fils électriques', 'Mets un ciel bleu dégagé'],
   submit: 'Retoucher la photo',
-  where: "Facultatif : sinon, Aplomb cherche l'endroit d'après votre phrase.",
+  where: "Plus précis : le reste de la photo ne bougera pas. Sinon, Aplomb cherche l'endroit d'après votre phrase.",
 }

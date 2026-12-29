@@ -179,7 +179,7 @@ export function CopyNote({ project: p, angle: a, act }: { project: Project; angl
     )
   }
   return (
-    <div className="caption edited">
+    <div className="caption">
       <div>
         <p><strong>Les changements de l'autre photo sont repris ici.</strong></p>
         {copy.skipped.length > 0 && <p className="hint">Pas visible sur cette photo : {copy.skipped.join(', ').toLowerCase()}.</p>}

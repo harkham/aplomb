@@ -8,6 +8,7 @@ import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts
 import { codeOf, copyPans, emptyPans, encircle, fromPixels, pansOfCodes, snap, split, toPixels, upright } from '../shared/pans.ts'
 import { apply, invert, isClean, plane, type Quad } from '../shared/plan.ts'
 import { totalOf, usualPrice } from '../shared/prices.ts'
+import { markOf } from '../shared/spot.ts'
 import { CODE_STEP, zoneCode } from '../shared/types.ts'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not close to ${b}`)
@@ -123,4 +124,14 @@ test('zones saved by an older version still open: each patch becomes a part, cru
   assert.equal(at(p, 77, 6), at(p, 100, 5))
   assert.equal(codeOf(p, at(p, 5, 5)), WALL)
   assert.deepEqual(fromPixels(toPixels(emptyPans(p)), 3, p).ids, new Uint8Array(W * H))
+})
+
+test('on the photo, a loop shows what it surrounds, a line what it follows, and a click nothing', () => {
+  const ratio = 3 / 2
+  const arc = (turn: number) => Array.from({ length: 25 }, (_, i) => ({ x: 0.5 + 0.1 * Math.cos((i / 24) * turn), y: 0.5 + 0.1 * Math.sin((i / 24) * turn) }))
+  assert.equal(markOf(arc(1.8 * Math.PI), ratio)?.closed, true, 'nobody closes a loop exactly')
+  assert.equal(markOf(arc(Math.PI), ratio)?.closed, false, 'a hanging cable is not a loop')
+  assert.equal(markOf([{ x: 0.2, y: 0.3 }, { x: 0.8, y: 0.35 }], ratio)?.closed, false)
+  assert.equal(markOf([{ x: 0.2, y: 0.3 }], ratio), null)
+  assert.equal(markOf([{ x: 0.2, y: 0.3 }, { x: 0.203, y: 0.302 }], ratio), null, 'the hand only shook')
 })

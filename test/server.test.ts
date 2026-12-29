@@ -283,3 +283,22 @@ test('a question without an answer is asked again, then the copy can be resumed 
   p = await call('DELETE', `/projects/${id}/photos/${b}/copy`)
   assert.equal(p.views[0].works[b].tints?.mur?.to, '#e3b23c', 'back to what it was before the first try')
 })
+
+test('a retouch changes the circled spot, and nothing else', async () => {
+  const { id } = await call('POST', '/projects', { name: 'House' })
+  const root = (await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))).photos[0].id
+  // As the page draws it: white on black, at the size of the photo.
+  const spot = await sharp(Buffer.from('<svg width="900" height="600"><rect width="900" height="600"/><circle cx="600" cy="300" r="80" fill="#fff"/></svg>')).png().toBuffer()
+  const form = new FormData()
+  form.set('text', 'open the shutter')
+  form.set('area', new File([new Uint8Array(spot)], 'endroit.png', { type: 'image/png' }))
+  await call('POST', `/projects/${id}/photos/${root}/retouches`, form)
+  const p = await until(id, (p) => !isBusy(p.views[0].retouches[0].status))
+  const [r] = p.views[0].retouches
+  assert.equal(r.status, 'done', r.error)
+  const pixels = async (file: string) => sharp(Buffer.from(await (await fetch(`${url}/files/${id}/${file}`)).arrayBuffer())).raw().toBuffer()
+  const [before, after] = [await pixels(r.from.file), await pixels(r.picture!.file)]
+  const moved = (x: number, y: number) => Math.max(...[0, 1, 2].map((c) => Math.abs(before[(y * 900 + x) * 3 + c] - after[(y * 900 + x) * 3 + c])))
+  assert.ok(moved(600, 300) > 40, 'the spot has changed')
+  for (const [x, y] of [[600, 150], [450, 300], [100, 500]]) assert.ok(moved(x, y) < 6, `${x}, ${y} has changed`)
+})

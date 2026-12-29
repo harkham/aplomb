@@ -10,6 +10,16 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 4. **Matériaux et consignes** : un catalogue de 32 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
 5. **Partager** : un lien à envoyer à la famille ou à un artisan, une présentation en un seul fichier à envoyer au client, des planches PDF A3, ou un ZIP de toutes les images.
 
+## L'écran « Modifier »
+
+Sur un ordinateur, tout tient dans l'écran, sans faire défiler la page :
+
+- **à gauche, les photos** du dossier. « Replier » n'en laisse que de petites vignettes ; dans une fenêtre étroite, elles sont déjà repliées et s'ouvrent par-dessus ;
+- **au milieu, la photo ouverte**, et une ligne dessous : ce qui est posé (toucher un nom ouvre ses matériaux), le budget, « Retenir cette version » et « Appliquer aux autres photos » ;
+- **à droite, quatre onglets** : « Zones » dit ce qui peut changer, « Matériaux » le change, « Retoucher » corrige un détail de la photo, « Versions » garde les choix retenus et permet de télécharger l'image ou sa planche PDF.
+
+Sur un téléphone, les photos sont une bande en haut, et les onglets viennent sous la photo.
+
 ## Reprendre les mêmes changements
 
 Sur une photo encore intacte, « Appliquer à cette photo » reprend tout ce qui a été fait sur une autre photo du même côté : zones à changer, matériaux, teintes, éléments ajoutés. Depuis la photo déjà modifiée, « Appliquer aux autres photos » en traite plusieurs d'un coup.
@@ -18,11 +28,13 @@ Sur une photo encore intacte, « Appliquer à cette photo » reprend tout ce qui
 2. Il pose chaque matériau en regardant le rendu de la première photo, pour retrouver la même teinte et la même texture.
 3. Il cherche où se trouve chaque élément ajouté, vu de ce nouvel angle, puis l'intègre.
 
-Ce qui ne se voit pas sur la nouvelle photo est laissé de côté, et signalé. Compter une image par zone à poser et par élément ajouté, plus une si la photo n'a pas encore ses zones ; les teintes ne coûtent rien. Le résultat reste une image de synthèse, à vérifier : « Revenir comme avant » l'annule, et « Corriger » marche comme sur un rendu ordinaire.
+Ce qui ne se voit pas sur la nouvelle photo est laissé de côté, et signalé. Compter une image par zone à poser et par élément ajouté, plus une si la photo n'a pas encore ses zones ; les teintes ne coûtent rien. Le résultat reste une image de synthèse, à vérifier : « Revenir comme avant » l'annule, et « Corriger », sous une proposition, marche comme sur un rendu ordinaire.
 
 ## Retoucher la photo
 
-Une phrase suffit (« enlève la voiture », « ouvre le volet »). Aplomb cherche d'abord sur la photo ce que la phrase désigne (une question de quelques secondes, sans image), l'encadre à l'écran, puis n'envoie que ce gros plan : sur une photo large, l'IA retouche sinon le mauvais volet, ou rien. On peut aussi entourer l'endroit soi-même, et annuler une retouche d'un clic.
+Dans l'onglet « Retoucher », on entoure l'endroit sur la photo, puis on dit quoi y changer (« enlève la voiture », « ouvre le volet »). Un fil électrique ou une gouttière se suit d'un simple trait. On peut montrer plusieurs endroits, et zoomer avant pour être précis. Ce qui reste sombre ne bougera pas.
+
+Entourer n'est pas obligatoire : une phrase suffit. Aplomb cherche d'abord sur la photo ce que la phrase désigne (une question de quelques secondes, sans image), l'encadre à l'écran, puis n'envoie que ce gros plan : sur une photo large, l'IA retouche sinon le mauvais volet, ou rien. « Annuler cette retouche » revient à la photo d'avant.
 
 ## Le nuancier
 
@@ -60,7 +72,7 @@ Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, po
 
 Elles disent quelle partie de la photo est un mur, un toit, une menuiserie ou un sol (le « calque », dans le code). Ailleurs, la vraie photo reste intacte au pixel près.
 
-Codex les détecte, en séparant chaque mur : une dépendance et le bâtiment derrière elle sont deux parties différentes. L'affichage « Zones », à côté de « Avant / après », s'ouvre alors tout seul. Toucher une partie de la maison permet de dire ce que c'est, ou de la « Laisser tel quel » : elle est alors hachurée, ne change plus et ne compte plus dans les m². Le choix est enregistré aussitôt, et on peut revenir dessus.
+Codex les détecte, en séparant chaque mur : une dépendance et le bâtiment derrière elle sont deux parties différentes. L'onglet « Zones » s'ouvre alors tout seul. Toucher une partie de la maison permet de dire ce que c'est, ou de la « Laisser tel quel » : elle est alors hachurée, ne change plus et ne compte plus dans les m². Le choix est enregistré aussitôt, et on peut revenir dessus.
 
 **Les autres photos du dossier suivent.** Une fois des zones corrigées sur une photo, la détection s'en sert de modèle sur les autres photos du même dossier : le mur laissé tel quel le reste. Une photo dont les zones existaient déjà ne change pas toute seule : utiliser « Refaire la détection ». Les zones corrigées avec une version plus ancienne servent de modèle après une nouvelle correction.
 
