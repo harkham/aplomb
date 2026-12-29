@@ -214,7 +214,7 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .material { display: grid; gap: 28px; padding: 24px; margin-bottom: 24px; background: var(--papier); border-radius: 6px; }
 .material-text { display: grid; align-content: start; gap: 12px; }
 .tint { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .6; pointer-events: none; border-radius: 3px; }
-.quota-line .quiet, .panel > .hint .quiet { display: inline; min-height: 0; padding: 0; font-size: inherit; color: var(--volet); }
+.quota-line .quiet, .panel-body > .hint .quiet { display: inline; min-height: 0; padding: 0; font-size: inherit; color: var(--volet); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; }
 .legend li { display: flex; align-items: center; }
 .legend b { margin-left: 6px; }
@@ -240,14 +240,20 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .add { display: grid; gap: 8px; max-width: 640px; }
 .brief { display: grid; align-content: start; gap: 24px; }
 
-/* Les rendus : la table lumineuse à gauche, les échantillons à droite */
-.renders { display: grid; grid-template-columns: 196px minmax(0, 1fr) 372px; min-height: calc(100vh - var(--barre)); }
-/* Les dossiers, et sous celui qui est ouvert, ses photos. Le bandeau défile seul. */
-.rail { position: sticky; top: var(--barre); display: grid; align-content: start; gap: 6px; max-height: calc(100vh - var(--barre)); padding: 22px 8px 24px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ardoise-clair) transparent; }
+/*
+ * Modifier : les photos dans un tiroir à gauche, la photo ouverte au milieu, ce qu'on en fait dans les onglets de droite.
+ * À côté l'un de l'autre, tout tient dans l'écran : la page ne défile pas, chaque colonne défile seule s'il le faut.
+ */
+.renders { display: grid; grid-template-columns: 196px minmax(0, 1fr) 372px; }
+.renders.folded { grid-template-columns: 72px minmax(0, 1fr) 372px; }
+/* Les dossiers, et sous celui qui est ouvert, ses photos. */
+.rail { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 10px 0 0; }
+.rail-list { display: grid; align-content: start; gap: 6px; min-height: 0; padding: 0 8px 24px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ardoise-clair) transparent; }
 .rail section { display: grid; gap: 10px; }
 .rail select { display: none; width: 100%; min-height: 46px; padding: 6px 10px; border: 1.5px solid #8497a2; border-radius: 6px; background: var(--ardoise); color: #fff; font: 600 17px/1.2 var(--titre); }
 .rail a { color: #fff; text-decoration: none; }
 .rail small { color: var(--brume); font-weight: 400; font-size: 14px; }
+.rail .fold { flex: none; justify-content: flex-start; gap: 6px; min-height: 36px; margin-inline: 12px 8px; padding: 6px 8px; border-color: transparent; color: var(--brume); font-weight: 400; font-size: 15px; }
 .rail .all, .rail .folder { display: grid; gap: 1px; padding: 7px 10px; border-left: 4px solid transparent; border-radius: 2px; }
 .rail .all { margin-bottom: 6px; }
 .rail .all span, .rail .folder span { font: 600 17px/1.25 var(--titre); }
@@ -260,11 +266,15 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .rail li a[aria-current] { box-shadow: 0 0 0 3px var(--lichen); }
 .rail li small { position: absolute; bottom: 0; left: 0; padding: 2px 18px 3px 8px; border-bottom-left-radius: 3px; background: var(--volet); color: #fff; font-weight: 600; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 100%, 0 100%); }
 .rail li .alert { background: var(--lichen); color: var(--ardoise); }
+.veil { display: none; }
 
 .stage { padding: 20px 28px 40px; min-width: 0; }
 .stage-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .stage-head h1 { font-size: 25px; }
 .stage-head .hint { margin-top: 2px; }
+.renders .stage { display: flex; flex-direction: column; gap: 12px; padding: 14px 24px; }
+.renders .stage > * { flex: none; margin: 0; }
+.renders .stage-head h1 { font-size: 22px; }
 .segmented { display: inline-flex; min-height: 47px; border: 1.5px solid var(--ardoise-clair); border-radius: 6px; overflow: hidden; }
 .segmented button { flex: 1; min-width: 52px; border: 0; border-radius: 0; white-space: nowrap; }
 .segmented button + button { border-left: 1.5px solid var(--ardoise-clair); }
@@ -278,8 +288,22 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 /* Avant / après */
 .frame { --haut: calc(100vh - 350px); display: grid; place-content: center; grid-template-columns: 100%; justify-items: center; }
 .frame.full { --haut: calc(100dvh - 90px); position: fixed; inset: 0; z-index: 20; padding-inline: 20px; background: var(--ardoise); }
+/* La photo prend ce que le titre et le résultat laissent, moins la place du plomb. Elle garde la même taille d'un onglet à l'autre. */
+@media (min-width: 861px) {
+  #root:has(.renders) { display: flex; flex-direction: column; height: 100dvh; }
+  #root:has(.renders) > main { flex: 1; min-height: 0; }
+  .renders { height: 100%; grid-template-rows: minmax(0, 1fr); }
+  .renders .stage, .entire { min-height: 0; overflow-y: auto; }
+  /* Le nom entier est dans la colonne des photos. */
+  .renders .stage .stage-head { flex-wrap: nowrap; }
+  .renders .stage .stage-head > div:first-child { min-width: 0; }
+  .renders .stage .stage-head h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .renders .stage .segmented { flex: none; }
+  .renders .frame:not(.full) { --haut: calc(100cqh - 48px); --mini: 190px; flex: 1 0 240px; min-height: 0; container-type: size; }
+  .renders .frame:not(.full) .compare { margin-bottom: 48px; }
+}
 .compare {
-  position: relative; width: min(100%, calc(max(var(--haut), 300px) * var(--ratio))); aspect-ratio: var(--ratio); margin-bottom: 58px;
+  position: relative; width: min(100%, calc(max(var(--haut), var(--mini, 300px)) * var(--ratio))); aspect-ratio: var(--ratio); margin-bottom: 58px;
   cursor: ew-resize; touch-action: pan-y; user-select: none;
 }
 .compare > img, .lens > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -290,16 +314,25 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .compare .before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--x)) 0 0); }
 .compare.idle { cursor: default; margin-bottom: 20px; }
 .compare.touchable:not(.zoomed) { cursor: pointer; }
+/* Entourer l'endroit à retoucher : ce qui ne changera pas s'assombrit. */
+.compare.circling { cursor: crosshair; touch-action: none; box-shadow: 0 0 0 3px var(--lichen); border-radius: 3px; }
+.circling .tag.left { background: var(--lichen); color: var(--ardoise); }
+.spots { position: absolute; inset: 0; width: 100%; height: 100%; }
+.spots .rest { fill: var(--ardoise); fill-opacity: .62; }
+.mark-line { fill: none; stroke: var(--lichen); stroke-width: var(--trait-fin); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 /* Les zones : toucher une partie de la photo, puis dire ce qu'elle devient. */
 .pan-bar { display: grid; gap: 16px; width: 100%; }
+.frame .pan-bar > .primary { justify-self: start; }
 .pan-choice { display: grid; gap: 12px; scroll-margin-block: 14px; }
 .pan-bar strong { display: block; font: 600 18px/1.3 var(--titre); }
 .pan-choice > p { max-width: 70ch; }
-.pan-bar .paints { display: flex; flex-wrap: wrap; gap: 6px; }
-.pan-bar .paints button { padding-inline: 12px; border-color: #8497a2; }
+.pan-bar .paints { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pan-bar .paints button { padding-inline: 12px; border-color: var(--trait); font-size: 15px; }
 .pan-bar .paints .swatch { width: 16px; height: 14px; margin: 0 11px 0 3px; }
-.frame:has(.pan-bar) { --haut: calc(100vh - 470px); }
-.pan-bar .paints [aria-pressed='true'] { border-color: #fff; color: var(--ardoise); }
+.pan-bar .paints [aria-pressed='true'] { border-color: var(--ardoise); background: var(--ardoise); color: #fff; }
+.frame .pan-bar .paints { display: flex; flex-wrap: wrap; }
+.frame .pan-bar .paints button { border-color: #8497a2; }
+.frame .pan-bar .paints [aria-pressed='true'] { border-color: #fff; background: #fff; color: var(--ardoise); }
 .frame.full .pan-bar { max-width: 1100px; }
 .frame.full:has(.pan-bar) { --haut: calc(100dvh - 330px); align-content: start; padding-top: 14px; overflow-y: auto; }
 /* Agrandie, l'image se fait glisser, et le fil s'attrape à part. */
@@ -346,34 +379,52 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 }
 .section-head .working { grid-template-columns: auto auto; justify-content: start; justify-items: start; align-items: center; text-align: left; padding: 8px 14px; }
 
+/* Sous la photo : ce qui est posé, et quoi en faire. */
+/* Toujours la même hauteur : la photo ne bouge pas quand un travail commence ou finit. */
+.result { min-height: 49px; font-size: 15px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; }
+.result-what { flex: 1 1 200px; min-width: 0; }
+.result button { font-size: 15px; }
+.result .row { gap: 8px; }
+.result .row button { padding-inline: 13px; }
+.result-what ul { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.result-what .quiet { min-height: 26px; padding-block: 2px; font: 600 15px/1.25 var(--titre); text-align: left; text-decoration: none; }
+.result-what .quiet:hover { background: none; text-decoration: underline; }
+.result-what .swatch { margin-right: 9px; }
+.result-what .total { font-weight: 400; color: var(--brume); }
 .caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
 .caption p { display: grid; max-width: 60ch; }
-.caption em { display: block; font-style: normal; color: var(--brume); font-size: 15px; }
-.chosen { display: grid; gap: 4px; }
-.chosen strong { margin-right: 6px; font: 600 18px/1.3 var(--titre); }
-.edited { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--trait); }
+.chosen { display: grid; gap: 8px; }
+.chosen li { display: flex; align-items: baseline; }
+.chosen strong { display: block; font: 600 17px/1.3 var(--titre); }
+.chosen em { display: block; font-style: normal; color: var(--doux); font-size: 15px; }
 .total { font-weight: 600; }
-.total small { display: block; color: var(--brume); font-weight: 400; font-size: 15px; }
+.total small { display: block; color: var(--doux); font-weight: 400; font-size: 15px; }
 .links { gap: 18px; width: 100%; }
-.links .quiet { min-height: 32px; }
 .stage .keep:disabled { opacity: 1; }
-.stage > .error { margin-bottom: 14px; }
-.note { margin-top: 12px; }
-.done { font-weight: 600; }
-.correct > label { display: grid; gap: 6px; }
 .stage .suggestions button { border-color: #8497a2; }
-.scenes { margin-top: 34px; }
-.scenes h2 { margin-bottom: 12px; }
-.scenes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.scenes { display: grid; gap: 16px; }
+.scenes li { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 6px 16px; }
+.scenes li > .remarks { grid-column: 1 / -1; }
 .scenes button:has(img) { display: block; width: 100%; padding: 0; border: 0; border-radius: 3px; }
 .scenes img { width: 100%; border-radius: 3px; }
-.scenes button:has(img):hover img { box-shadow: 0 0 0 3px var(--lichen); }
-.scenes .title-input:not([type]) { width: calc(100% + 8px); margin-top: 6px; font-size: 17px; }
+.scenes button:has(img):hover img { box-shadow: 0 0 0 3px var(--volet); }
+.scenes .title-input:not([type]) { width: calc(100% + 8px); font-size: 17px; }
 .scenes .quiet { min-height: 32px; font-size: 15px; }
-.grid-hint { margin-bottom: 16px; }
 .stage .keep { border-color: var(--lichen); }
 .stage .keep.on { background: var(--lichen); color: var(--ardoise); }
-.correct { display: grid; gap: 10px; max-width: 720px; margin-top: 22px; }
+.ask { display: grid; gap: 14px; }
+.ask > .hint { margin-top: -4px; }
+/* L'endroit d'abord : c'est ce qui rend une retouche juste. */
+.last { display: grid; justify-items: start; padding-left: 14px; border-left: 4px solid var(--trait); font-size: 15px; line-height: 1.4; }
+.last p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.last .quiet { min-height: 32px; font-size: 15px; }
+.last .row { gap: 0 20px; }
+.spot { display: grid; justify-items: start; gap: 8px; padding: 14px 16px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--trait); }
+.spot.on { box-shadow: inset 0 0 0 2px var(--lichen); }
+.spot > button:not(.quiet) { justify-self: stretch; gap: 8px; padding-inline: 8px; font-size: 15px; }
+.spot strong { display: block; font: 600 18px/1.3 var(--titre); }
+.spot .quiet, .ask .move { min-height: 32px; }
+.spot .row { gap: 0 20px; }
 .error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-left: 4px solid var(--rouge); background: #fbe9e5; color: #6d1f10; }
 .stage .error button { color: #6d1f10; border-color: #6d1f10; }
 .stage .error .quiet { border-color: transparent; }
@@ -388,12 +439,25 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .panel { display: grid; align-content: start; gap: 14px; padding: 24px 22px 48px; background: var(--papier); }
 .panel[inert] { opacity: .45; }
 .panel h2:not(:first-child) { margin-top: 14px; }
+/* Les onglets restent en haut : au-dessus de la colonne sur un ordinateur, en haut de l'écran sur un téléphone. */
+.panel.tabbed { display: flex; flex-direction: column; gap: 0; padding: 0; }
+.tasks { position: sticky; top: 0; z-index: 4; flex: none; display: flex; padding-inline: 8px; border-bottom: 1px solid var(--trait); background: var(--papier); }
+.tasks button { flex: 1 1 auto; gap: 6px; min-height: 52px; padding: 4px 6px 0; border: 0; border-bottom: 4px solid transparent; border-radius: 0; color: var(--doux); }
+.tasks button:hover { background: none; color: var(--ardoise); }
+.tasks button[aria-pressed='true'] { border-bottom-color: var(--lichen); color: var(--ardoise); }
+.tasks :focus-visible { outline-offset: -4px; }
+.tasks .count { min-width: 20px; padding-inline: 5px; font-size: 13px; }
+.panel-body { display: grid; align-content: start; gap: 14px; padding: 18px 22px 40px; }
 .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .zones button { justify-content: flex-start; padding: 8px 10px; border-color: var(--trait); font-size: 15px; text-align: left; }
 .zones button[aria-pressed='true'] { border-color: var(--ardoise); background: var(--ardoise); color: #fff; }
 .zones button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* Le panneau défile seul : la photo reste sous les yeux pendant qu'on essaie des teintes. */
-@media (min-width: 861px) { .panel { position: sticky; top: var(--barre); max-height: calc(100vh - var(--barre)); overflow-y: auto; } }
+@media (min-width: 861px) {
+  .maquette .panel { position: sticky; top: var(--barre); max-height: calc(100vh - var(--barre)); overflow-y: auto; }
+  .panel.tabbed { min-height: 0; }
+  .panel-body { flex: 1; min-height: 0; overflow-y: auto; }
+}
 @media (min-width: 861px) { .dialog-body .zones { grid-template-columns: repeat(5, auto); } .dialog-body .zones button:last-child { grid-column: auto; } }
 .notice { display: grid; justify-items: start; gap: 10px; padding: 14px 16px; border-left: 4px solid var(--lichen); background: #fff; }
 .choices, .options { display: grid; gap: 8px; }
@@ -415,9 +479,10 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .options .pending { filter: grayscale(1) opacity(.5); }
 .options small { color: var(--volet); font-weight: 600; }
 .options .quiet { min-height: 30px; padding-left: 8px; }
+.options .row { gap: 0 14px; }
 .create { justify-content: space-between; }
 .create .primary, .create > button { flex: 1; }
-.panel > .quiet { justify-self: start; text-align: left; }
+.panel > .quiet, .panel-body > .quiet { justify-self: start; text-align: left; }
 .layer-box { display: grid; justify-items: start; gap: 10px; margin-bottom: 4px; }
 .layer-box .quiet { justify-self: start; min-height: 32px; }
 .high { color: var(--rouge); }
@@ -468,7 +533,6 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .thumbs.pick li > span { margin-top: 10px; font-size: 14px; line-height: 1.3; color: var(--doux); }
 .dialog-body .take-from { grid-template-columns: 190px minmax(0, 1fr); }
 .between { justify-content: space-between; }
-.edited .legend { flex: 1; }
 .declare { display: grid; grid-template-columns: 150px auto; justify-content: start; align-items: center; gap: 16px; }
 .declare img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; }
 
@@ -687,17 +751,27 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
 
 @media (max-width: 1240px) {
   .maquette { grid-template-columns: minmax(0, 1fr) 330px; }
-  .renders { grid-template-columns: minmax(0, 1fr) 350px; }
-  /* Les dossiers sur une ligne, les photos du dossier ouvert sur la suivante. */
-  .rail { position: static; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: stretch; max-height: none; padding: 14px 28px 4px; overflow: visible; }
-  .rail section { display: contents; }
-  .rail .all { margin: 0; }
-  .rail .all, .rail .folder { padding: 6px 12px; border-left: 0; border-bottom: 4px solid transparent; }
-  .rail .all[aria-current], .rail .folder[aria-current] { border-bottom-color: var(--lichen); }
-  .rail ul { order: 1; width: 100%; grid-auto-flow: column; grid-auto-columns: 132px; justify-content: start; padding: 10px 4px 8px; overflow-x: auto; }
-  .renders { grid-template-rows: auto 1fr; }
+  /* Moins de place : les photos s'ouvrent par-dessus, et se referment une fois la photo choisie. */
+  .renders, .renders.folded { position: relative; grid-template-columns: 72px minmax(0, 1fr) 350px; }
+  .renders > .stage, .renders > .entire { grid-column-start: 2; }
   .materials { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }
   .filing { grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; }
+}
+/* Le tiroir. En dessous de 861 px, les photos sont une bande au-dessus de la photo ouverte. */
+@media (min-width: 861px) {
+  .folded .rail { align-items: center; }
+  .folded .rail .fold { flex-direction: column; gap: 2px; margin: 0; padding: 6px 4px; font-size: 13px; }
+  .folded .rail-list { padding: 4px 10px 16px; scrollbar-width: none; }
+  .folded .rail :is(.all, .folder) { display: none; }
+  .folded .rail ul { gap: 10px; width: 52px; padding: 3px; }
+  /* L'étiquette n'a plus la place de son texte : il reste sa couleur, et son nom au survol. */
+  .folded .rail li small { padding: 0; width: 18px; height: 10px; clip-path: polygon(0 0, 65% 0, 100% 100%, 0 100%); }
+  .folded .rail li small span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 861px) and (max-width: 1240px) {
+  .renders:not(.folded) .rail { position: absolute; inset: 0 auto 0 0; z-index: 6; width: 232px; box-shadow: 6px 0 18px rgb(0 0 0 / .35); }
+  .veil { display: block; position: absolute; inset: 0; z-index: 5; min-height: 0; padding: 0; border: 0; border-radius: 0; background: rgb(32 44 53 / .5); }
+  .veil:hover { background: rgb(32 44 53 / .5); }
 }
 @media (max-width: 1080px) {
   .topbar { flex-wrap: wrap; gap: 4px 14px; }
@@ -718,7 +792,12 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .maquette .stage-head { margin-top: 14px; }
   .maquette .panel { margin-top: 24px; scroll-margin-top: 44dvh; }
   .scene3d { position: sticky; top: 0; z-index: 3; height: 44dvh; min-height: 0; border-radius: 0; box-shadow: 0 6px 14px rgb(32 44 53 / .3); }
-  .renders { grid-template-rows: none; }
+  .renders.folded { grid-template-columns: minmax(0, 1fr); }
+  .renders > .stage, .renders > .entire { grid-column-start: 1; }
+  .rail .fold { display: none; }
+  .rail-list { padding: 0; }
+  .rail section { display: contents; }
+  .rail ul { grid-auto-flow: column; grid-auto-columns: 112px; justify-content: start; padding: 8px 4px; overflow-x: auto; }
   .folders, .materials, .filing { padding: 24px 16px 64px; }
   .tray, .material, .filing-part { padding: 16px; }
   .tray-photos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
@@ -728,8 +807,14 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .rail select { display: block; }
   .rail .all, .rail .folder { display: none; }
   .stage { padding: 14px 16px 28px; }
+  .renders .stage { padding: 12px 16px 20px; }
+  .result .row { width: 100%; }
+  .result .row button { flex: 1 1 auto; }
   .entire { grid-column: 1; padding: 14px 16px 36px; }
   .panel { padding: 22px 16px 48px; }
+  .panel-body { padding: 18px 16px 48px; min-height: 60dvh; }
+  /* Sous les onglets, qui restent en haut de l'écran. */
+  .panel-body .mini-view { top: 60px; }
   .mini-view { display: block; width: 100%; }
   .topbar { position: static; padding-inline: 16px; }
   .topbar .title-input { order: 1; flex: 1 1 100%; }

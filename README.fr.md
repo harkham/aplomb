@@ -90,7 +90,8 @@ qu'il manque.
 - **Un lien à partager** : la famille ou un artisan compare avant et après et laisse un avis, sans compte à créer. Vous
   arrêtez le partage quand vous voulez.
 - **Des exports** : des planches A3 en PDF, une présentation en un seul fichier, ou un ZIP de toutes les images.
-- **Une retouche en une phrase** : « enlève la voiture », « ouvre le volet ». Aplomb trouve l'endroit tout seul.
+- **Une retouche en une phrase** : « enlève la voiture », « ouvre le volet ». Entourez l'endroit sur la photo, ou
+  laissez Aplomb le trouver.
 - **Le téléphone** : les pages s'y adaptent, et les photos d'iPhone (HEIC) sont acceptées.
 
 > [!NOTE]

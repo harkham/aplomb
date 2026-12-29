@@ -92,7 +92,8 @@ apply and what is missing.
 - **A link to share**: family or a craftsperson compares before and after and leaves a comment, without an account. You stop
   sharing whenever you want.
 - **Exports**: A3 boards in PDF, a presentation in a single file, or a ZIP of all the images.
-- **Retouching in one sentence**: "remove the car", "open the shutter". Aplomb finds the place by itself.
+- **Retouching in one sentence**: "remove the car", "open the shutter". Circle the place on the photo, or let
+  Aplomb find it.
 - **Your phone**: the pages adapt to it, and iPhone photos (HEIC) are accepted.
 
 > [!NOTE]

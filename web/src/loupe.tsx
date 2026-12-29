@@ -74,7 +74,7 @@ export function useLoupe(imageId: string) {
   }
 
   return {
-    box, zoomed: lens.k > 1, zoomAt, whole: () => set(WHOLE), full: lens.k >= MOST,
+    box, k: lens.k, zoomed: lens.k > 1, zoomAt, whole: () => set(WHOLE), full: lens.k >= MOST,
     style: lens.k > 1 ? ({ transform: `translate(${lens.x * 100}%, ${lens.y * 100}%) scale(${lens.k})` } as CSSProperties) : undefined,
     down(e: PointerEvent<HTMLElement>) {
       e.currentTarget.setPointerCapture(e.pointerId)
