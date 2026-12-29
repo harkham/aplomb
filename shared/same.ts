@@ -1,6 +1,6 @@
 import {
-  isChanged, isDated, layerOf, partsOf, rootOf, todayOf,
-  type Angle, type Part, type Project, type Render, type Retouch,
+  isChanged, isDated, layerOf, pansOf, partsOf, rootOf, todayOf,
+  type Angle, type Layer, type Part, type Project, type Render, type Retouch, type Zone,
 } from './types.ts'
 
 /** Reprendre sur une photo les changements faits sur une autre, prise d'un autre angle. */
@@ -50,18 +50,25 @@ export function sameElement(p: Project, to: Angle, wanted: Retouch, from: string
   return to.view.retouches.findLast((r) => r.element && r.picture && r.from.id === from && origin(all, r).id === first)
 }
 
-/** Combien d'images l'IA devra créer. Les teintes et ce qui existe déjà ne coûtent rien. */
+/** Ce qui couvre la plus grande part d'une zone dont les bâtiments diffèrent. Rien si c'est « comme aujourd'hui ». */
+export function mostSeen(layer: Layer | undefined, zone: Zone, parts: Part[]): Part | undefined {
+  const all = pansOf(layer, zone)
+  const share = (part?: Part) => all.reduce((sum, x) => sum + ((part ? part.pans?.includes(x.id) : !parts.some((y) => y.pans?.includes(x.id))) ? x.share : 0), 0)
+  return parts.reduce<Part | undefined>((best, x) => (share(x) > share(best) ? x : best), undefined)
+}
+
+/** Combien d'images l'IA devra créer, au plus. Les teintes et ce qui existe déjà ne coûtent rien. */
 export function imagesFor(p: Project, from: Angle, to: Angle): number {
   const { parts, elements } = changesOf(p, from)
   let base = todayOf(to.base).id
   const layer = layerOf(to.view, todayOf(to.base))
-  const renders = parts.filter((x) => x.render && (!layer?.file || layer.shares[x.zone]) && !sameRender(p, to, x.render))
+  const renders = new Set(parts.filter((x) => x.render && (!layer?.file || layer.shares[x.zone]) && !sameRender(p, to, x.render)).map((x) => x.render!.id))
   const placed = elements.filter((e) => {
     const known = sameElement(p, to, e, base)
     if (known) base = known.picture!.id
     return !known
   })
-  return (layer?.file ? 0 : 1) + renders.length + placed.length
+  return (layer?.file ? 0 : 1) + renders.size + placed.length
 }
 
 /** Tout ce qui change sur la première photo est déjà pareil sur la seconde. */
@@ -70,8 +77,10 @@ export function isSame(p: Project, from: Angle, to: Angle): boolean {
   const [a, b] = [changesOf(p, from), changesOf(p, to)]
   const layer = layerOf(to.view, to.base)
   const parts = a.parts.filter((x) => layer?.shares[x.zone])
-  return parts.length === b.parts.length && a.elements.length === b.elements.length && parts.every((x) => {
-    const y = b.parts.find((z) => z.zone === x.zone)
-    return !!y && y.tint?.to === x.tint?.to && (x.render ? sameRender(p, to, x.render)?.id === y.render?.id : !y.render)
-  })
+  const alike = (x: Part, y: Part) => y.zone === x.zone && y.tint?.to === x.tint?.to && (x.render ? sameRender(p, to, x.render)?.id === y.render?.id : !y.render)
+  // Posé partout d'un côté et sur un seul bâtiment de l'autre, ce n'est pas pareil. Dans le doute, on ne dit pas « déjà pareille ».
+  const spread = (x: Part, y: Part) => (x.pans ? !!y.pans || pansOf(layer!, x.zone).length < 2 : !y.pans)
+  return a.elements.length === b.elements.length
+    && parts.every((x) => b.parts.some((y) => alike(x, y) && spread(x, y)))
+    && b.parts.every((y) => parts.some((x) => alike(x, y)))
 }

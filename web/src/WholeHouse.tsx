@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { costText, missingText, totalOf } from '../../shared/prices.ts'
 import { PAINTS } from '../../shared/paints.ts'
-import { MAX_VARIANTS, partsOf, sameTint, surfaceOf, ZONE_INFO, ZONES, type Project, type Variant, type Zone } from '../../shared/types.ts'
+import { MAX_VARIANTS, partsOf, surfaceOf, ZONE_INFO, ZONES, type Project, type Variant, type Zone } from '../../shared/types.ts'
 import { facesOf, type Face } from '../../shared/variants.ts'
 import { montage, useCodex, type Act } from './api.ts'
 import { Remarks, remarksOn } from './Share.tsx'
@@ -68,7 +68,7 @@ function Card({ project: p, variant: x, faces, act }: { project: Project; varian
   const mine = p.scenes.filter((s) => s.variantId === x.id)
   const shown = faces.filter((f) => partsOf(p, f.view, f.base, f.look).length || f.base.elements?.length)
   const kept = shown.length > 0 && shown.length === mine.length && shown.every((f) => mine.some((s) =>
-    s.viewId === f.view.id && s.base.id === f.base.id && ZONES.every((z) => s.picks[z] === f.look.picks[z] && sameTint(s.tints?.[z], partsOf(p, f.view, f.base, f.look).find((y) => y.zone === z)?.tint))))
+    s.viewId === f.view.id && montage(p, f.view, s.base, s) === montage(p, f.view, f.base, f.look)))
   const quota = info?.quota?.[0]
 
   const setMaterial = (z: Zone, id: string) => {

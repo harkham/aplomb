@@ -1,4 +1,5 @@
-import { meters, partsOf, ZONE_INFO, type Filing, type Project, type Scene, type View } from './types.ts'
+import { changesZone } from './looks.ts'
+import { meters, partsOf, placeName, type Filing, type Project, type Scene, type View } from './types.ts'
 
 /** Règles du dossier de déclaration préalable, d'après le bordereau du formulaire Cerfa 16702*03. */
 
@@ -28,7 +29,7 @@ export function filedScenes(p: Project): { view: View; scene: Scene }[] {
 export const isGuarded = (f: Filing) => f.guarded ?? !!f.alerts?.length
 
 /** Un ravalement seul ne demande pas de plan de façade. Une ouverture ou une nouvelle toiture, si. */
-export const needsPlan = (s: Scene) => !!s.base.elements?.length || !!s.picks.toit || !!s.tints?.toit
+export const needsPlan = (s: Scene) => !!s.base.elements?.length || changesZone(s, 'toit')
 
 export function piecesOf(p: Project): Piece[] {
   const f = p.filing ?? newFiling()
@@ -68,7 +69,7 @@ export function describe(p: Project): string {
   return filedScenes(p).map(({ view, scene }) => {
     const parts = [
       ...(scene.base.elements ?? []).map((e) => `pose de «\u00a0${lower(e.name)}\u00a0», largeur ${meters(e.w)} m, hauteur ${meters(e.h)} m`),
-      ...partsOf(p, view, scene.base, scene).map((x) => `${ZONE_INFO[x.zone].name.toLowerCase()} : ${lower(x.name)}`),
+      ...partsOf(p, view, scene.base, scene).map((x) => `${placeName(x).toLowerCase()} : ${lower(x.name)}`),
     ]
     return `${view.name} : ${parts.join(' ; ')}.`
   }).join('\n')

@@ -8,14 +8,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import sharp from 'sharp'
-import { codeOf, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
-import { CODE_STEP, isBusy, zoneCode, type Layer, type Project, type ProjectSummary } from '../shared/types.ts'
+import { montage } from '../shared/montage.ts'
+import { codeOf, emptyPans, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
+import { isSame } from '../shared/same.ts'
+import { angleOf, CODE_STEP, isBusy, partsOf, zoneCode, type Layer, type Project, type ProjectSummary } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
 /**
  * Paints `map.png`, or the map it is told to follow, whatever the photo. As the real one sometimes does, its first answer
  * has no picture, and it reports a lost connection before it ends well. The file `silent` holds how many calls stay without
- * an answer, and `pids` the process of each of those.
+ * an answer, and `pids` the process of each of those. The file `answer` holds what to say besides its usual answer.
  */
 const codex = path.join(data, 'codex')
 let server: ChildProcess
@@ -83,7 +85,8 @@ process.stdin.resume().on('end', () => {
     fs.copyFileSync(images[2] ?? path.join(home, 'map.png'), path.join(home, 'generated_images', id, 'a.png'))
   }
   // Asked where an element goes on another photo, it does not see it there.
-  const corner = { x: 0, y: 0 }, answer = JSON.stringify({ libelle: 'ok', visible: false, haut_gauche: corner, haut_droit: corner, bas_droit: corner, bas_gauche: corner })
+  const corner = { x: 0, y: 0 }, answer = JSON.stringify({ libelle: 'ok', visible: false, haut_gauche: corner, haut_droit: corner, bas_droit: corner, bas_gauche: corner,
+    ...(fs.existsSync(path.join(home, 'answer')) && JSON.parse(fs.readFileSync(path.join(home, 'answer'), 'utf8'))) })
   for (const e of [{ type: 'thread.started', thread_id: id }, { type: 'error', message: 'Reconnecting... 1/5' }, { type: 'item.completed', item: { type: 'agent_message', text: answer } }, { type: 'turn.completed' }]) console.log(JSON.stringify(e))
 })
 `, { mode: 0o755 })
@@ -323,4 +326,72 @@ test('a retouch changes the circled spot, and nothing else', async () => {
   const moved = (x: number, y: number) => Math.max(...[0, 1, 2].map((c) => Math.abs(before[(y * 900 + x) * 3 + c] - after[(y * 900 + x) * 3 + c])))
   assert.ok(moved(600, 300) > 40, 'the spot has changed')
   for (const [x, y] of [[600, 150], [450, 300], [100, 500]]) assert.ok(moved(x, y) < 6, `${x}, ${y} has changed`)
+})
+
+/** Two roofs side by side above one wall. `left` and `right` are the numbers of the roofs, and `cut` is where they meet. */
+const twoRoofs = async (left: number, right: number, cut = 450) => {
+  const pans = emptyPans({ width: 900, height: 600 })
+  const wall = 1 + Math.max(left, right)
+  for (const [id, zone] of [[left, 'toit'], [right, 'toit'], [wall, 'mur']] as const) pans.zones[id] = zoneCode(zone)
+  for (let y = 100; y < 500; y++) for (let x = 0; x < 900; x++) pans.ids[y * 900 + x] = y >= 250 ? wall : x < cut ? left : right
+  const form = new FormData()
+  form.set('calque', new File([new Uint8Array(await sharp(toPixels(pans), { raw: { width: 900, height: 600, channels: 3 } }).png().toBuffer())], 'zones.png'))
+  return form
+}
+const answer = (more: object) => fs.writeFileSync(path.join(data, 'answer'), JSON.stringify(more))
+
+test('two buildings carry different roofs, on the photo and on the next one', async () => {
+  // What Codex draws: green everywhere.
+  await sharp({ create: { width: 900, height: 600, channels: 3, background: '#0a0' } }).png().toFile(path.join(data, 'map.png'))
+  const { id } = await call('POST', '/projects', { name: 'Farm' })
+  const roots: string[] = []
+  for (const name of ['a.jpg', 'b.jpg']) roots.push((await call('POST', `/projects/${id}/photos`, await photo(name))).photos.at(-1)!.id)
+  const [a, b] = roots
+  let p = await call('PUT', `/projects/${id}/photos/${a}/layer`, await twoRoofs(1, 2))
+  assert.deepEqual(layersOf(p)[0].pans!.map((x) => [x.id, x.zone]), [[1, 'toit'], [2, 'toit'], [3, 'mur']])
+  const material = (await call('POST', `/projects/${id}/materials`, { surface: 'toit', name: 'Slate' })).materials[0].id
+  const ask = (pan: number, status?: number) => call('POST', `/projects/${id}/renders`, { wanted: [{ photoId: a, materialId: material, zone: 'toit', pan }], count: 1 }, status)
+  await ask(7, 409)
+  await ask(3, 409)
+
+  const work = (root = a) => p.views[0].works[root]
+  const parts = (root = a) => { const { view, base, work } = angleOf(p, root)!; return partsOf(p, view, base, work).map((x) => [x.zone, x.where, x.render ? 'render' : x.tint!.to]) }
+  await ask(1)
+  p = await until(id, (p) => p.renders.every((r) => !isBusy(r.status)))
+  assert.equal(p.renders[0].status, 'done', p.renders[0].error)
+  assert.deepEqual([work().picks, work().own], [{}, { 1: { zone: 'toit', pick: p.renders[0].id } }])
+  p = await call('PATCH', `/projects/${id}/photos/${a}`, { own: { ...work().own, 2: { zone: 'toit', tint: { to: '#1b588f', name: 'Blue' } }, 9: { zone: 'toit', tint: { to: '#1b588f', name: 'Blue' } } } })
+  assert.deepEqual(parts(), [['toit', 'à gauche', 'render'], ['toit', 'à droite', '#1b588f']], 'and a part that does not exist is forgotten')
+
+  const { view, base } = angleOf(p, a)!
+  const raw = await sharp(Buffer.from(await (await fetch(url + montage(p, view, base, work()))).arrayBuffer())).resize(900, 600).raw().toBuffer()
+  const colour = (x: number, y: number) => [...raw.subarray((y * 900 + x) * 3, (y * 900 + x) * 3 + 3)]
+  const strongest = (x: number, y: number) => { const c = colour(x, y); return c.indexOf(Math.max(...c)) }
+  assert.deepEqual([strongest(200, 180), strongest(700, 180), strongest(450, 400)], [1, 2, 0], 'green on the left, blue on the right, the wall as it was')
+
+  p = await call('PATCH', `/projects/${id}/photos/${a}`, { own: { ...work().own, 2: { zone: 'toit', tint: { to: '#e3b23c', name: 'Yellow' } } } })
+
+  // The other photo is taken from behind: the first roof is now on the right.
+  await call('PUT', `/projects/${id}/photos/${b}/layer`, await twoRoofs(1, 2))
+  const copy = async () => {
+    const before = callCount()
+    await call('POST', `/projects/${id}/photos/${a}/copy`, { to: [b] })
+    p = await until(id, (p) => !isBusy(p.views[0].works[b].copy!.status) && p.renders.every((r) => !isBusy(r.status)))
+    assert.equal(work(b).copy!.status, 'done', work(b).copy!.error)
+    return callCount() - before
+  }
+  answer({ paires: [{ photo1: 1, photo2: 12 }, { photo1: 2, photo2: 11 }, { photo1: 9, photo2: 11 }] })
+  assert.equal(await copy(), 2, 'one question, and one image')
+  assert.deepEqual(parts(b), [['toit', 'à gauche', '#e3b23c'], ['toit', 'à droite', 'render']])
+  assert.equal(work(b).copy!.unsure, undefined)
+  assert.ok(isSame(p, angleOf(p, a)!, angleOf(p, b)!))
+  answer({ paires: [{ photo1: 1, photo2: 0 }] })
+  assert.equal(await copy(), 1, 'the image is already there')
+  assert.deepEqual(work(b).copy!.unsure, ['toit'], 'a roof nobody recognised is said to be so')
+  fs.rmSync(path.join(data, 'answer'))
+  assert.ok(!isSame(p, angleOf(p, a)!, angleOf(p, b)!), 'one roof everywhere is not one roof per building')
+
+  // The zones are drawn again, with other numbers and another edge: each roof keeps its finish.
+  p = await call('PUT', `/projects/${id}/photos/${a}/layer`, await twoRoofs(6, 4, 400))
+  assert.deepEqual(parts().map(([, where, what]) => [where, what]).sort(), [['à droite', '#e3b23c'], ['à gauche', 'render']])
 })

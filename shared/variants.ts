@@ -1,3 +1,4 @@
+import { picksIn } from './looks.ts'
 import { amountOf, costOf, elementCost, type Price } from './prices.ts'
 import {
   isBusy, isDated, layerOf, partName, rootOf, sidesOf, ZONES,
@@ -34,7 +35,8 @@ export function facesOf(p: Project, variant: Variant): Face[] {
       if (material) {
         const mine = p.renders.filter((r) => r.viewId === view.id && r.zone === zone && r.materialId === material.id && rootOf(r.base) === rootOf(base))
         const done = mine.filter((r) => r.status === 'done' && r.picture && !isDated(material, r))
-        const best = done.find((r) => r.id === work.picks[zone]) ?? done.at(-1)
+        const posed = picksIn(work)
+        const best = done.find((r) => posed.includes(r.id)) ?? done.at(-1)
         if (best) face.look.picks[zone] = best.id
         else if (mine.some((r) => isBusy(r.status))) face.running++
         else face.missing.push({ photoId: root, materialId: material.id, zone })
@@ -52,7 +54,7 @@ export function facesOf(p: Project, variant: Variant): Face[] {
 /** Le premier projet part de ce qui est déjà posé : sur chaque partie, le matériau le plus présent. */
 export function guessMaterials(p: Project): Variant['materials'] {
   return Object.fromEntries(ZONES.flatMap((zone) => {
-    const ids = p.views.flatMap((v) => Object.values(v.works)).flatMap((w) => p.renders.find((r) => r.id === w.picks[zone])?.materialId ?? [])
+    const ids = p.views.flatMap((v) => Object.values(v.works)).flatMap(picksIn).flatMap((id) => p.renders.find((r) => r.id === id && r.zone === zone)?.materialId ?? [])
     const best = [...new Set(ids)].sort((a, b) => ids.filter((x) => x === b).length - ids.filter((x) => x === a).length)[0]
     return best ? [[zone, best]] : []
   }))

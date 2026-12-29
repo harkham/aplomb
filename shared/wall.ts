@@ -1,5 +1,6 @@
 import { apply, box, invert, isClean, plane, project, scaled, type Box, type Matrix, type Point, type Quad } from './plan.ts'
-import { rootOf, zoneCode, ZONES, type Gauge, type Layer, type Picture, type Placement, type Scale, type View, type Wall, type Zone } from './types.ts'
+import type { Pans } from './pans.ts'
+import { rootOf, zoneCode, type Gauge, type Layer, type Picture, type Placement, type Scale, type View, type Wall } from './types.ts'
 
 /** Un calque en mémoire, à la taille de sa photo ou en plus petit. */
 export interface Codes {
@@ -291,12 +292,12 @@ export function surroundings(m: Codes, wall: Wall): { area: Area; openings: Area
 const PITCH = 45
 
 /**
- * La surface de chaque zone, en m². L'échelle change d'un bout à l'autre d'une photo prise de biais : chaque pixel
+ * La surface de chaque pan à changer, en m². L'échelle change d'un bout à l'autre d'une photo prise de biais : chaque pixel
  * compte pour ce qu'il couvre du mur. Loin du mur de référence, la perspective n'y est plus la même : on borne.
- * `counted` : les zones à compter, si elles ne sont qu'une partie de `m`. La forme de la maison ne dépend pas des murs qu'on
- * a choisis : sans cela, retirer un mur pouvait augmenter la surface.
+ * `m` : toute la maison, murs laissés de côté compris. Sa forme ne dépend pas de ce qu'on a choisi d'y changer : sans cela,
+ * retirer un mur pouvait augmenter la surface.
  */
-export function areasOf(m: Codes, ref: Reference, counted = m.codes): Partial<Record<Zone, number>> {
+export function areasOf(m: Codes, ref: Reference, { ids, zones, off }: Pick<Pans, 'ids' | 'zones' | 'off'>): Record<number, number> {
   const inv = invert(wallMatrix(wallOf(m, ref), m.width, m.height))
   // Pour une homographie, la surface couverte par un pixel vaut |dét| / n³.
   const [a, b, c, d, e, f, g, h, i] = inv
@@ -307,15 +308,12 @@ export function areasOf(m: Codes, ref: Reference, counted = m.codes): Partial<Re
   }
   const [q0, , q2] = scaled(ref.quad, m.width, m.height)
   const usual = cell((q0.x + q2.x) / 2, (q0.y + q2.y) / 2)
-  const sums = new Float64Array(ZONES.length + 1)
+  const sums = new Float64Array(256)
   for (let y = 0; y < m.height; y++) {
     for (let x = 0; x < m.width; x++) {
-      const code = counted[y * m.width + x]
-      if (code) sums[code] += Math.min(3 * usual, Math.max(usual / 3, cell(x + 0.5, y + 0.5)))
+      const id = ids[y * m.width + x]
+      if (id && !off[id] && zones[id] !== SOL) sums[id] += Math.min(3 * usual, Math.max(usual / 3, cell(x + 0.5, y + 0.5)))
     }
   }
-  return Object.fromEntries(ZONES.flatMap((z) => {
-    const m2 = sums[zoneCode(z)]
-    return m2 && z !== 'sol' ? [[z, z === 'toit' ? m2 / Math.sin((PITCH * Math.PI) / 180) : m2]] : []
-  }))
+  return Object.fromEntries([...sums.entries()].flatMap(([id, m2]) => (m2 ? [[id, zones[id] === TOIT ? m2 / Math.sin((PITCH * Math.PI) / 180) : m2]] : [])))
 }

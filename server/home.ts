@@ -17,7 +17,7 @@ function sideOf(p: Project, { view, root, base, work }: Angle, changed: boolean)
     today: montage(p, view, today, { picks: {} }),
     project: changed ? montage(p, view, base, work) : null,
     parts: [
-      ...partsOf(p, view, base, work).map(({ zone, name }) => ({ zone, name })),
+      ...partsOf(p, view, base, work).map(({ zone, where, name }) => ({ zone, where, name })),
       ...(base.elements ?? []).map(({ name }) => ({ zone: 'element' as const, name })),
     ],
   }

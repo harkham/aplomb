@@ -129,6 +129,19 @@ export interface Scale {
   pitch: number
 }
 
+/** Un pan du calque : un mur, le toit d'un bâtiment, une porte. Son numéro est celui qu'il a dans le fichier (voir pans.ts). */
+export interface Pan {
+  id: number
+  zone: Zone
+  /** Part de l'image qu'il couvre, de 0 à 1. */
+  share: number
+  /** Un point bien à l'intérieur, de 0 à 1 : de quoi dire où il est, et y écrire un numéro. */
+  x: number
+  y: number
+  /** Laissé tel quel. */
+  off?: boolean
+}
+
 /** Le calque des zones : pour chaque pixel d'une image, la zone à laquelle il appartient. */
 export interface Layer {
   id: string
@@ -140,6 +153,8 @@ export interface Layer {
   shares: Partial<Record<Zone, number>>
   /** Zones visibles sur la photo, mais entièrement laissées telles quelles : rien à voir avec une zone absente. */
   left?: Zone[]
+  /** Absent sur le calque d'une ancienne version : il est complété à l'ouverture du projet (server/measure.ts). */
+  pans?: Pan[]
   scale?: Scale
   auto?: AutoSize
   /** Quand les zones ont été corrigées à la main : les autres photos du dossier suivront ces choix. */
@@ -154,6 +169,8 @@ export interface AutoSize {
   key: string
   /** En m². */
   areas: Partial<Record<Zone, number>>
+  /** La même chose, pan par pan. */
+  pans?: Record<number, number>
   /** Part des portes et volets qui porte la peinture principale : ni les vitres, ni les cadres d'une autre couleur. */
   paint: number
   /** L'échelle vient d'une porte supposée de hauteur courante, pas d'une vraie mesure. */
@@ -173,10 +190,19 @@ export type Tints = Partial<Record<Zone, Tint>>
 /** Ce qui est posé sur chaque zone : l'id d'un rendu. */
 export type Picks = Partial<Record<Zone, string>>
 
+/** Ce que porte un seul pan, quand il ne suit pas le reste de sa zone. Ni rendu ni teinte : il reste comme aujourd'hui. */
+export interface Own {
+  zone: Zone
+  pick?: string
+  tint?: Tint
+}
+
 /** L'aspect d'une façade : les rendus posés, et les parties repeintes par-dessus. */
 export interface Look {
   picks: Picks
   tints?: Tints
+  /** Par numéro de pan : l'ardoise sur la maison, une autre couverture sur la grange. Ils changent avec shared/looks.ts. */
+  own?: Record<string, Own>
 }
 
 /** Les changements d'une autre photo, en train d'être repris sur celle-ci. */
@@ -187,9 +213,11 @@ export interface Copy {
   from: string
   /** Ce que cette photo ne montre pas : il n'y avait rien à y changer. */
   skipped: string[]
+  /** Zones dont un bâtiment n'a pas été reconnu : il a reçu le matériau le plus présent, à vérifier. */
+  unsure?: Zone[]
   /** Ce qu'on voyait avant, pour pouvoir y revenir. */
-  before?: Pick<Work, 'picks' | 'tints' | 'shown'>
-  /** L'élément dont on cherche la place en ce moment, et depuis quand. */
+  before?: Pick<Work, 'picks' | 'tints' | 'own' | 'shown'>
+  /** L'élément dont on cherche la place en ce moment, et depuis quand. Sans nom : on cherche quel bâtiment est lequel. */
   looking?: { name: string; startedAt: number }
   error?: string
   startedAt?: number
@@ -271,6 +299,7 @@ export interface Scene {
   base: Picture
   picks: Picks
   tints?: Tints
+  own?: Look['own']
   createdAt: number
   /** Retenue avec toute la maison : l'id de ce projet complet. */
   variantId?: string
@@ -402,7 +431,7 @@ export interface SideSummary {
   /** Adresses de l'image d'aujourd'hui et du projet, à compléter par « &mini=1 » ou « &moyen=1 ». Pas de projet : rien n'a changé. */
   today: string
   project: string | null
-  parts: { zone: Zone | 'element'; name: string }[]
+  parts: { zone: Zone | 'element'; where?: string; name: string }[]
 }
 
 export interface ProjectSummary {
@@ -496,6 +525,9 @@ export const layerOf = (v: View, base?: Picture): Layer | undefined => v.layers.
 /** Ce qui change sur une partie de la maison : un rendu posé, une nouvelle teinte, ou les deux. */
 export interface Part {
   zone: Zone
+  /** Les seuls pans concernés, et où ils sont : « à gauche ». Absents : toute la zone porte la même chose. */
+  pans?: number[]
+  where?: string
   name: string
   render?: Render & { picture: Picture }
   material?: Material
@@ -509,15 +541,58 @@ export function partName(zone: Zone, material?: Material, tint?: Tint) {
   return `${material ? material.name.split(',')[0] : ZONE_INFO[zone].name}, teinte ${tint.name}`
 }
 
-/** Ce qu'on peut vraiment montrer : les rendus terminés faits sur cette photo, et les teintes des zones présentes sur le calque. */
-export function partsOf(p: Project, view: View, base: Picture, { picks, tints }: Look): Part[] {
+/** Les pans d'une zone à changer, de gauche à droite. */
+export const pansOf = (layer: Layer | undefined, zone: Zone): Pan[] => layer?.pans?.filter((x) => x.zone === zone && !x.off).sort((a, b) => a.x - b.x) ?? []
+
+const rank = (n: number) => (n === 1 ? '1er' : `${n}e`)
+const listed = (words: string[]) => [words.slice(0, -1).join(', '), words.at(-1)].filter(Boolean).join(' et ')
+/** « À gauche », « au milieu », « 4e en partant de la gauche ». Ce qu'on laisse tel quel compte aussi : on le voit sur la photo. */
+export function whereOf(layer: Layer, zone: Zone, ids: number[]): string {
+  // Un petit bout de toit laissé tel quel ne se remarque pas : il fausserait le compte.
+  const all = (layer.pans ?? []).filter((x) => x.zone === zone && (!x.off || x.share > 0.003)).sort((a, b) => a.x - b.x)
+  const [a, b] = all
+  const places = all.length === 2 && Math.abs(a.x - b.x) < 0.1 && Math.abs(a.y - b.y) > Math.abs(a.x - b.x)
+    ? all.map((x) => (x.y === Math.min(a.y, b.y) ? 'en haut' : 'en bas'))
+    : all.length === 2 ? ['à gauche', 'à droite'] : all.length === 3 ? ['à gauche', 'au milieu', 'à droite'] : null
+  const at = all.flatMap((x, i) => (ids.includes(x.id) ? [i] : []))
+  if (places) return listed(at.map((i) => places[i]))
+  if (at.length > 2 && at.length >= 0.6 * all.length) return 'presque partout'
+  if (at.length === 1 && (at[0] === 0 || at[0] === all.length - 1)) return at[0] ? 'tout à droite' : 'tout à gauche'
+  return `${listed(at.map((i) => rank(i + 1)))} en partant de la gauche`
+}
+/** « Toiture, à gauche » */
+export const placeName = ({ zone, where }: { zone: Zone | 'element'; where?: string }) => [ZONE_INFO[zone].name, where].filter(Boolean).join(', ')
+
+/**
+ * Ce qu'on peut vraiment montrer : les rendus terminés faits sur cette photo, et les teintes des zones présentes sur le calque.
+ * Une zone donne une seule partie, ou plusieurs si ses pans ne portent pas tous la même chose.
+ */
+export function partsOf(p: Project, view: View, base: Picture, { picks, tints, own }: Look): Part[] {
   const layer = layerOf(view, base)
-  return ZONES.flatMap((zone): Part[] => {
-    const found = p.renders.find((r) => r.id === picks[zone] && r.picture && r.status === 'done' && rootOf(r.base) === rootOf(base))
-    const material = p.materials.find((m) => m.id === found?.materialId)
+  const partFor = (zone: Zone, pick?: string, wanted?: Tint): Part | null => {
+    const found = pick && p.renders.find((r) => r.id === pick && r.picture && r.status === 'done' && rootOf(r.base) === rootOf(base))
+    const material = found ? p.materials.find((m) => m.id === found.materialId) : undefined
     const render = material && (found as Part['render'])
-    const tint = layer?.file && layer.shares[zone] ? tints?.[zone] : undefined
-    return render || tint ? [{ zone, render, material, tint, name: partName(zone, material, tint) }] : []
+    const tint = layer?.file && layer.shares[zone] ? wanted : undefined
+    return render || tint ? { zone, render, material, tint, name: partName(zone, material, tint) } : null
+  }
+  return ZONES.flatMap((zone): Part[] => {
+    const pans = pansOf(layer, zone)
+    const mine = (x: Pan) => (own?.[x.id]?.zone === zone ? own[x.id] : undefined)
+    if (!pans.some(mine)) {
+      const part = partFor(zone, picks[zone], tints?.[zone])
+      return part ? [part] : []
+    }
+    const groups = new Map<string, { part: Part | null; pans: number[] }>()
+    for (const x of pans) {
+      const o = mine(x)
+      const part = o ? partFor(zone, o.pick, o.tint) : partFor(zone, picks[zone], tints?.[zone])
+      const key = part ? [part.render?.id, part.tint?.to, part.tint?.from].join() : ''
+      const group = groups.get(key) ?? { part, pans: [] }
+      group.pans.push(x.id)
+      groups.set(key, group)
+    }
+    return [...groups.values()].flatMap(({ part, pans }) => (!part ? [] : groups.size === 1 ? [part] : [{ ...part, pans, where: whereOf(layer!, zone, pans) }]))
   })
 }
 /** Une photo où quelque chose est posé, repeint ou ajouté. */
@@ -536,12 +611,15 @@ export const sidesOf = (p: Project): Angle[] => p.views.flatMap((v) => {
 
 export const sameTint = (a?: Tint, b?: Tint) => a?.to === b?.to && a?.from === b?.from
 
-/** Surface d'une zone en m², d'après la longueur mesurée à la main, sinon d'après une porte. Le sol, vu en fuite, ne se mesure pas ainsi. */
-export function areaOf(layer: Layer | undefined, base: Picture, zone: Zone): number | null {
+/**
+ * Surface d'une zone en m², ou de quelques-uns de ses pans, d'après la longueur mesurée à la main, sinon d'après une porte.
+ * Le sol, vu en fuite, ne se mesure pas ainsi.
+ */
+export function areaOf(layer: Layer | undefined, base: Picture, zone: Zone, pans?: number[]): number | null {
   const s = layer?.scale
-  const share = layer?.shares[zone]
-  if (!share || zone === 'sol') return null
-  if (!s) return layer.auto?.areas[zone] ?? null
+  const share = pans ? layer?.pans?.reduce((sum, x) => sum + (pans.includes(x.id) ? x.share : 0), 0) : layer?.shares[zone]
+  if (!layer || !share || zone === 'sol') return null
+  if (!s) return (pans ? pans.reduce((sum, id) => sum + (layer.auto?.pans?.[id] ?? 0), 0) : layer.auto?.areas[zone]) || null
   const pixels = Math.hypot((s.x2 - s.x1) * base.width, (s.y2 - s.y1) * base.height)
   if (pixels < 5) return null
   const flat = share * base.width * base.height * (s.meters / pixels) ** 2

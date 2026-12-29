@@ -1,4 +1,4 @@
-import { zoneCode, type Tint, type Tints, type Zone } from './types.ts'
+import { zoneCode, type Part, type Tint, type Zone } from './types.ts'
 
 /** Change la teinte d'une partie de la photo sans Codex. Le même calcul sert à l'aperçu (navigateur) et à l'image finale (serveur). */
 
@@ -96,12 +96,18 @@ function exposure(color: (i: number) => Rgb, codes: Uint8Array) {
   return Math.min(1, Math.max(0.25, (lights[Math.floor(lights.length / 2)] / STONE) ** 0.7))
 }
 
+/** Seulement quelques pans de la zone. `ids` : le pan de chaque pixel. */
+export interface Only {
+  ids: Uint8Array
+  pans: number[]
+}
+
 /**
  * Décide ce qui sera repeint. Sur les menuiseries, on change une seule peinture : ni les vitres, ni les cadres
  * d'une autre couleur. Sans `from`, c'est la couleur principale de la zone.
  */
-export function coat(px: Pixels, codes: Uint8Array, width: number, height: number, zone: Zone, from?: string): Coat | null {
-  const found = decide(px, codes, width, height, zone, from)
+export function coat(px: Pixels, codes: Uint8Array, width: number, height: number, zone: Zone, from?: string, only?: Only): Coat | null {
+  const found = decide(px, codes, width, height, zone, from, only)
   if (found) soften(found.strength, width, height)
   return found
 }
@@ -118,13 +124,15 @@ function soften(strength: Uint8Array, width: number, height: number) {
   }
 }
 
-function decide(px: Pixels, codes: Uint8Array, width: number, height: number, zone: Zone, from?: string): Coat | null {
+function decide(px: Pixels, all: Uint8Array, width: number, height: number, zone: Zone, from?: string, only?: Only): Coat | null {
   const code = zoneCode(zone)
   const { data, channels } = px
-  const n = codes.length
+  const n = all.length
   const color = (i: number): Rgb => [LINEAR[data[i * channels]], LINEAR[data[i * channels + 1]], LINEAR[data[i * channels + 2]]]
   const strength = new Uint8Array(n)
-  const light = exposure(color, codes)
+  // La lumière se lit sur tous les murs, même si un seul se repeint.
+  const light = exposure(color, all)
+  const codes = only ? all.map((c, i) => (c === code && !only.pans.includes(only.ids[i]) ? 0 : c)) : all
 
   if (zone !== 'menuiserie') {
     const main = from ?? mainColor(color, (i) => codes[i] === code, n, () => 1)
@@ -262,9 +270,9 @@ export function repaint({ data, channels }: Pixels, { zone, from, strength, ligh
   }
 }
 
-/** Repeint plusieurs zones. Tout se décide sur l'image de départ : l'ordre des zones ne compte pas. */
-export function repaintAll(px: Pixels, codes: Uint8Array, width: number, height: number, tints: Tints) {
-  const coats = Object.entries(tints).map(([zone, t]) => ({ coat: coat(px, codes, width, height, zone as Zone, t.from), to: t.to }))
+/** Repeint plusieurs parties. Tout se décide sur l'image de départ : leur ordre ne compte pas. `ids` : inutile si aucune ne vise des pans. */
+export function repaintAll(px: Pixels, codes: Uint8Array, ids: Uint8Array | null, width: number, height: number, parts: Pick<Part, 'zone' | 'pans' | 'tint'>[]) {
+  const coats = parts.flatMap(({ zone, pans, tint }) => (tint ? [{ coat: coat(px, codes, width, height, zone, tint.from, pans && ids ? { ids, pans } : undefined), to: tint.to }] : []))
   for (const x of coats) if (x.coat) repaint(px, x.coat, x.to)
 }
 

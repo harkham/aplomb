@@ -79,6 +79,35 @@ export async function outlined(photo: string, quad: Quad): Promise<Buffer> {
   return sharp(photo).composite([{ input: polygon(quad, { width, height }, 'none', '#ff00ff') }]).jpeg({ quality: 93 }).toBuffer()
 }
 
+/** Un chiffre en traits droits, comme sur un réveil : le serveur n'a pas forcément de police de caractères. Dans un carré de 1 x 2. */
+const DIGITS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg']
+const STROKES: Record<string, string> = { a: 'M0 0H1', b: 'M1 0V1', c: 'M1 1V2', d: 'M0 2H1', e: 'M0 1V2', f: 'M0 0V1', g: 'M0 1H1' }
+
+/** La photo où chaque pan est entouré et porte un numéro, pour en parler avec Codex. `ids` : le pan de chaque pixel, à la taille `size`. */
+export async function numbered(photo: string, ids: Uint8Array, size: { width: number; height: number }, marks: { id: number; n: number; x: number; y: number }[]): Promise<Buffer> {
+  const { width, height } = size
+  const mine = new Set(marks.map((m) => m.id))
+  const edge = Buffer.alloc(width * height * 4)
+  const reach = Math.max(1, Math.round(width / 700))
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const id = ids[y * width + x]
+      if (!mine.has(id)) continue
+      const other = [[-reach, 0], [reach, 0], [0, -reach], [0, reach]].some(([dx, dy]) => ids[Math.min(height - 1, Math.max(0, y + dy)) * width + Math.min(width - 1, Math.max(0, x + dx))] !== id)
+      if (other) edge.set([255, 0, 255, 255], (y * width + x) * 4)
+    }
+  }
+  const tall = width / 45
+  const labels = marks.map(({ n, x, y }) => {
+    const digits = String(n).split('').map(Number)
+    const wide = digits.length * 0.9 - 0.4
+    const paths = digits.map((d, i) => [...DIGITS[d]].map((k) => `<path transform="translate(${i * 0.9} 0) scale(.5 .5)" d="${STROKES[k]}"/>`).join('')).join('')
+    return `<g transform="translate(${x * width} ${y * height}) scale(${tall})"><circle r="1.05" fill="#000"/><g transform="translate(${-wide / 2} -.5)" stroke="#fff" stroke-width=".28" stroke-linecap="square" fill="none">${paths}</g></g>`
+  })
+  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${labels.join('')}</svg>`)
+  return sharp(photo).resize(width, height, { fit: 'fill' }).composite([{ input: edge, raw: { width, height, channels: 4 } }, { input: svg }]).jpeg({ quality: 92 }).toBuffer()
+}
+
 /** 1 dans le quadrilatère, 0 ailleurs. */
 export async function inside(quad: Quad, size: { width: number; height: number }): Promise<Uint8Array> {
   const data = await sharp(polygon(quad, size, '#fff')).flatten({ background: '#000' }).extractChannel(0).raw().toBuffer()

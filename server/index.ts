@@ -11,11 +11,12 @@ import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { addPhoto, CATALOG, kindOf, makeOwn, ownName, SAMPLE } from '../shared/catalog.ts'
 import { newFiling, piecesOf } from '../shared/filing.ts'
+import { lookOf, tidy } from '../shared/looks.ts'
 import { isClean, type Point, type Quad } from '../shared/plan.ts'
 import { isColor, readTint } from '../shared/tint.ts'
 import {
-  angleOf, anglesOf, isBusy, jobsOf, layerOf, MAX_VARIANTS, rootOf, SURFACES, partsOf, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES,
-  type Angle, type Filing, type Gauge, type Look, type Picks, type Picture, type Project, type Reach, type Scale, type Scene, type Spot, type Surface, type Tints, type Variant, type View, type Zone,
+  angleOf, anglesOf, isBusy, jobsOf, layerOf, MAX_VARIANTS, pansOf, partsOf, rootOf, SURFACES, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES,
+  type Angle, type Filing, type Gauge, type Look, type Own, type Picks, type Picture, type Project, type Reach, type Scale, type Scene, type Spot, type Surface, type Tint, type Tints, type Variant, type View, type Zone,
 } from '../shared/types.ts'
 import { changesOf } from '../shared/same.ts'
 import { isMaquette, type Finishes, type Maquette, type Patch } from '../shared/maquette.ts'
@@ -26,7 +27,7 @@ import { buildFiling, buildFilingZip, facadeOf, isPiece, straightFacade } from '
 import { summaryOf } from './home.ts'
 import { storePicture } from './images.ts'
 import {
-  assemble, cancel, copyChanges, correctRender, createRenders, detectZones, placeElement, retouch, runAssembly, runRender, runRetouch, saveLayer, stopLayer, undoCopy,
+  assemble, cancel, copyChanges, correctRender, createRenders, detectZones, placeElement, retouch, runAssembly, runRender, runRetouch, saveLayer, showVersion, stopLayer, undoCopy,
 } from './jobs.ts'
 import { compose, writeArea } from './layers.ts'
 import { findAddress, MapError, parcelAt, rulesAt } from './maps.ts'
@@ -138,11 +139,27 @@ const picksOf = (p: Project, view: View, v: unknown): Picks =>
   Object.fromEntries(Object.entries((v ?? {}) as object).filter(([zone, id]) =>
     p.renders.some((r) => r.id === id && r.zone === zone && r.viewId === view.id)))
 
-/** Les teintes demandées, sans rien laisser passer d'autre que des couleurs. */
+/** Rien d'autre que des couleurs. */
+const tintOf = (v: unknown): Tint | undefined => {
+  const t = v as Tint | null | undefined
+  return t && isColor(t.to) ? { to: t.to, name: text(t.name, 60)?.trim() || t.to, ...(isColor(t.from) && { from: t.from }) } : undefined
+}
 const tintsOf = (v: unknown): Tints =>
   Object.fromEntries(ZONES.flatMap((zone) => {
-    const t = (v as Tints | null)?.[zone]
-    return t && isColor(t.to) ? [[zone, { to: t.to, name: text(t.name, 60)?.trim() || t.to, ...(isColor(t.from) && { from: t.from }) }]] : []
+    const t = tintOf((v as Tints | null)?.[zone])
+    return t ? [[zone, t]] : []
+  }))
+/** Le numéro d'un pan dans le calque. */
+const panOf = (v: unknown): number | undefined => {
+  const id = v === '' || v === null ? NaN : Number(v)
+  return Number.isInteger(id) && id > 0 && id < 256 ? id : undefined
+}
+/** Ce que portent les pans qui ne suivent pas leur zone. */
+const ownOf = (p: Project, view: View, v: unknown): NonNullable<Look['own']> =>
+  Object.fromEntries(Object.entries((v ?? {}) as Record<string, Partial<Own> | null>).flatMap(([id, o]) => {
+    if (!panOf(id) || !o || !isZone(o.zone)) return []
+    const [found, tint] = [picksOf(p, view, { [o.zone]: o.pick })[o.zone], tintOf(o.tint)]
+    return [[id, { zone: o.zone, ...(found && { pick: found }), ...(tint && { tint }) }]]
   }))
 
 /** Les choix faits sur la maquette, partie par partie. */
@@ -280,7 +297,7 @@ app.patch('/api/projects/:id/photos/:pid', async (c) => {
     return c.json(save(p))
   }
   const work = workOf(view, root)
-  if (typeof b.shown === 'string' && versionsOf(view, photo).some((x) => x.id === b.shown)) work.shown = b.shown === root ? undefined : b.shown
+  if (typeof b.shown === 'string' && versionsOf(view, photo).some((x) => x.id === b.shown)) await showVersion(p, view, root, b.shown)
   if (b.picks) {
     const old = work.picks
     work.picks = picksOf(p, view, b.picks)
@@ -288,6 +305,8 @@ app.patch('/api/projects/:id/photos/:pid', async (c) => {
     for (const zone of ZONES) if (materialIn(p, old[zone]) !== materialIn(p, work.picks[zone])) delete work.tints?.[zone]
   }
   if (b.tints) work.tints = tintsOf(b.tints)
+  if (b.own) work.own = ownOf(p, view, b.own)
+  if (b.picks || b.own) Object.assign(work, tidy(work, layerOf(view, photoOf(p, c).base)?.pans))
   return c.json(save(p))
 })
 /** Supprime une photo ou une vue assemblée, avec tout ce qu'on y a fait. */
@@ -466,7 +485,7 @@ app.post('/api/projects/:id/photos/:pid/retouches/:tid/retry', (c) => {
   if (r.status === 'error') runRetouch(p, view, r)
   return c.json(save(p))
 })
-app.delete('/api/projects/:id/photos/:pid/retouches/:tid', (c) => {
+app.delete('/api/projects/:id/photos/:pid/retouches/:tid', async (c) => {
   const p = projectOf(c)
   const { view, root } = photoOf(p, c)
   const r = pick(view.retouches, c.req.param('tid'), 'Cette retouche')
@@ -475,7 +494,7 @@ app.delete('/api/projects/:id/photos/:pid/retouches/:tid', (c) => {
   view.retouches = view.retouches.filter((x) => x !== r)
   // On revient à l'image d'avant la retouche.
   const work = workOf(view, root)
-  if (r.picture && work.shown === r.picture.id) work.shown = r.from.id === root ? undefined : r.from.id
+  if (r.picture && work.shown === r.picture.id) await showVersion(p, view, root, r.from.id)
   dropLayers(p, view, r.picture?.id)
   for (const pic of [r.picture, r.from, todayOf(r.from)]) dropPicture(p, pic)
   dropFile(p, r.area)
@@ -560,7 +579,7 @@ app.post('/api/projects/:id/renders', async (c) => {
   const p = projectOf(c)
   const b = await body(c)
   const count = Math.min(3, Math.max(1, Math.round(Number(b.count)) || 1))
-  const wanted = (Array.isArray(b.wanted) ? (b.wanted as { photoId: string; materialId: string; zone: Zone }[]) : []).map((x) => {
+  const wanted = (Array.isArray(b.wanted) ? (b.wanted as { photoId: string; materialId: string; zone: Zone; pan?: number }[]) : []).map((x) => {
     if (!isZone(x?.zone)) throw fail(400, 'Choisissez une partie de la maison.')
     const angle = angleIn(p, x.photoId)
     const material = pick(p.materials, x.materialId, 'Ce matériau')
@@ -569,7 +588,9 @@ app.post('/api/projects/:id/renders', async (c) => {
     if ((layer?.file || x.zone === 'soubassement') && !layer?.shares[x.zone]) {
       throw fail(400, `Les zones de cette photo ne comprennent pas ${ZONE_INFO[x.zone].the}. Dessinez d'abord cette partie.`)
     }
-    return { angle, material, zone: x.zone }
+    const pan = panOf(x.pan)
+    if (pan && !pansOf(layer, x.zone).some((y) => y.id === pan)) throw fail(409, 'Les zones de cette photo ont changé. Choisissez de nouveau où poser ce matériau.')
+    return { angle, material, zone: x.zone, pan }
   })
   if (!wanted.length) throw fail(400, 'Choisissez une photo et un matériau.')
   return c.json(createRenders(p, wanted, count))
@@ -582,7 +603,7 @@ app.post('/api/projects/:id/renders/:rid/correct', async (c) => {
   if (!correction) throw fail(400, 'Écrivez ce qui doit être corrigé.')
   if (!r.picture) throw fail(400, "Ce rendu n'est pas terminé.")
   const area = await bytes(form.area)
-  return c.json(correctRender(p, r, correction, area ? await writeArea(p.id, area, r.base) : undefined))
+  return c.json(correctRender(p, r, correction, { area: area ? await writeArea(p.id, area, r.base) : undefined, pan: panOf(form.pan) }))
 })
 app.post('/api/projects/:id/renders/:rid/retry', (c) => {
   const p = projectOf(c)
@@ -656,8 +677,7 @@ function sceneOf(p: Project, v: View, base: Picture, look: Look, name?: string):
   return {
     id: newId(), viewId: v.id, base, createdAt: Date.now(),
     name: name ?? [...used.map((x) => x.name), ...(base.elements ?? []).map((x) => x.name)].join(' + ').slice(0, 80),
-    picks: Object.fromEntries(used.flatMap((x) => (x.render ? [[x.zone, x.render.id]] : []))),
-    tints: Object.fromEntries(used.flatMap((x) => (x.tint ? [[x.zone, x.tint]] : []))),
+    ...lookOf(used),
   }
 }
 app.post('/api/projects/:id/scenes', async (c) => {
@@ -866,7 +886,13 @@ app.get('/files/:id/montage/:vid', async (c) => {
   const baseId = c.req.query('base')
   const base = [...anglesOf(p, v).flatMap((a) => [...versionsOf(v, a.photo), todayOf(a.base)]), ...p.scenes.map((s) => s.base), ...p.renders.map((r) => r.base)].find((x) => x.id === baseId)
   if (!base) throw fail(404, 'Image introuvable.')
+  // « toit.3-5.<rendu>.<teinte> » : voir shared/montage.ts.
+  const own = (c.req.queries('pans') ?? []).flatMap((s) => {
+    const [zone, ids = '', pick, tint] = s.split('.')
+    return ids.split('-').map((id) => [id, { zone, pick, tint: readTint(tint) }])
+  })
   const look: Look = {
+    own: ownOf(p, v, Object.fromEntries(own)),
     picks: picksOf(p, v, Object.fromEntries(ZONES.map((z) => [z, c.req.query(z)]))),
     tints: Object.fromEntries(ZONES.flatMap((z) => {
       const t = readTint(c.req.query(`t-${z}`))

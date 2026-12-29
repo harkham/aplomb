@@ -5,8 +5,10 @@ import { ZONE_INFO, type Tint, type Zone } from '../../shared/types.ts'
 import { currentColor, type Source } from './live.tsx'
 
 /** Change la teinte d'une partie de la maison. L'image suit tout de suite : aucun appel à Codex. */
-export function Nuancier({ zone, tint, from, source, bare, picking, onTint, onPick, children }: {
+export function Nuancier({ zone, pan, tint, from, source, bare, picking, onTint, onPick, children }: {
   zone: Zone
+  /** Le seul pan à repeindre. */
+  pan?: number
   tint?: Tint
   /** La couleur à changer, touchée sur la photo. Absente : la principale. */
   from?: string
@@ -25,9 +27,9 @@ export function Nuancier({ zone, tint, from, source, bare, picking, onTint, onPi
   const [start, setStart] = useState({ color: tint?.to ?? '#ffffff', name: tint?.name ?? '', light: 0, vivid: 0 })
   useEffect(() => {
     let alive = true
-    currentColor(source, zone, from).then((c) => alive && setNow(c), () => {})
+    currentColor(source, zone, from, pan).then((c) => alive && setNow(c), () => {})
     return () => { alive = false }
-  }, [source.image, source.layer, zone, from])
+  }, [source.image, source.layer, zone, from, pan])
 
   const put = (color: string, name: string) => {
     setStart({ color, name, light: 0, vivid: 0 })

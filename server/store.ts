@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { makeOwn } from '../shared/catalog.ts'
-import { anglesOf, isBusy, jobsOf, rootOf, versionsOf, type Gauge, type Look, type Picture, type Project, type Render, type View, type Work } from '../shared/types.ts'
+import { changesZone, swapPick } from '../shared/looks.ts'
+import { anglesOf, isBusy, jobsOf, rootOf, versionsOf, ZONES, type Gauge, type Look, type Picture, type Project, type Render, type View, type Work } from '../shared/types.ts'
 import { PROJECTS } from './paths.ts'
 
 export const newId = () => randomUUID().slice(0, 8)
@@ -236,10 +237,8 @@ export function dropFile(p: Project, file?: string) {
 export function forgetRenders(p: Project, gone: Render[]) {
   const ids = new Set(gone.map((r) => r.id))
   p.renders = p.renders.filter((r) => !ids.has(r.id))
-  for (const { picks } of [...p.views.flatMap((v) => Object.values(v.works)), ...p.scenes]) {
-    for (const [zone, id] of Object.entries(picks)) if (ids.has(id)) delete picks[zone as keyof typeof picks]
-  }
-  const empty = p.scenes.filter((s) => !Object.keys({ ...s.picks, ...s.tints }).length && !s.base.elements?.length)
+  for (const look of [...p.views.flatMap((v) => Object.values(v.works)), ...p.scenes]) for (const id of ids) swapPick(look, id)
+  const empty = p.scenes.filter((s) => !ZONES.some((z) => changesZone(s, z)) && !s.base.elements?.length)
   p.scenes = p.scenes.filter((s) => !empty.includes(s))
   for (const r of gone) {
     dropPicture(p, r.picture)
