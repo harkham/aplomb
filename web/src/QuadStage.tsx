@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { apply, box, invert, isClean, plane, project, widen, type Point, type Quad } from '../../shared/plan.ts'
+import { apply, box, invert, isClean, nearestPoint, plane, project, widen, type Point, type Quad } from '../../shared/plan.ts'
 import { meters, type Size } from '../../shared/types.ts'
 import { useCamera, Zoom } from './camera.tsx'
 
@@ -55,14 +55,9 @@ export function QuadStage({ title, src, width, height, quad, size, model, band, 
   const gripAt = (s: Point): Grip => {
     if (onSketch) return { kind: 'sketch' }
     if (!quad || !screen) return { kind: 'pan' }
-    const near = (points: Point[]) => {
-      const d = points.map((p) => Math.hypot(p.x - s.x, p.y - s.y))
-      const n = d.indexOf(Math.min(...d))
-      return d[n] < grab ? n : -1
-    }
-    const corner = near(screen)
+    const corner = nearestPoint(screen, s, grab)
     if (corner >= 0) return { kind: 'corner', n: corner }
-    const side = size ? near(sides!) : -1
+    const side = size ? nearestPoint(sides!, s, grab) : -1
     if (side >= 0) return { kind: 'side', n: side }
     const p = apply(invert(plane(quad, 1, 1)), toImage(s))
     return { kind: p.x > 0 && p.y > 0 && p.x < 1 && p.y < 1 ? 'move' : 'pan' }

@@ -29,6 +29,16 @@ export const codeOf = (p: Pans, id: number) => (p.off[id] ? 0 : p.zones[id])
 /** Une copie qu'on peut modifier sans toucher à l'original. `ids` ne se copie que si on va dessiner : il pèse plusieurs mégaoctets. */
 export const copyPans = (p: Pans, drawing = true): Pans => ({ ...p, ids: drawing ? p.ids.slice() : p.ids, zones: p.zones.slice(), off: p.off.slice() })
 
+/**
+ * Ajoute une étape à l'historique. Seuls les dessins différents comptent dans la limite, car eux seuls pèsent : poser les
+ * points d'un long contour ne fait pas oublier ce qui a été peint avant.
+ */
+export function remember<T extends { pans: Pans }>(steps: T[], step: T, most: number): T[] {
+  const kept = [...steps, step]
+  while (new Set(kept.map((s) => s.pans)).size > most) kept.shift()
+  return kept
+}
+
 /** Un numéro libre, ou 0 s'il n'en reste pas. */
 export function freeId(p: Pans): number {
   const used = new Uint8Array(256)
