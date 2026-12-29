@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/harkham/aplomb/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* **edit:** keep the photo and its tools on one screen, and circle what to retouch ([76ad15a](https://github.com/harkham/aplomb/commit/76ad15aa9aa9ea57fd939a23e32e3a085e4d2a0c))
+
 ## [0.3.0](https://github.com/harkham/aplomb/compare/v0.2.0...v0.3.0) (2026-12-29)
 
 
