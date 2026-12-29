@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { amountOf, costOf, costText, missingText, priceOf, totalOf } from '../../shared/prices.ts'
 import {
-  angleOf, anglesOf, isBusy, isChanged, isDated, layerOf, mainAngle, partsOf, rootOf, roundArea, sameTint, sizeText, surfaceOf, todayOf, ZONE_INFO, ZONES,
+  angleOf, anglesOf, isBusy, isChanged, isDated, layerOf, partsOf, rootOf, roundArea, sameTint, sizeText, surfaceOf, todayOf, ZONE_INFO, ZONES,
   type Angle, type Look, type Material, type Part, type Picks, type Project, type Render, type Retouch, type Scene, type Tint, type Tints, type Zone,
 } from '../../shared/types.ts'
 import { AskChange, RETOUCH } from './AskChange.tsx'
@@ -14,14 +14,12 @@ import { FullButton, useFull } from './loupe.tsx'
 import { Nuancier } from './Nuancier.tsx'
 import type { Tool } from './Painter.tsx'
 import { CutOut, Placer } from './Placer.tsx'
-import { CopyNote, copyStep, GiveSame, Mini, sourcesFor, stateOf, TakeSame } from './Same.tsx'
+import { Rail, useDrawer, WHOLE } from './Rail.tsx'
+import { CopyNote, copyStep, GiveSame, sourcesFor, TakeSame } from './Same.tsx'
 import { Remarks, remarksOn } from './Share.tsx'
 import { SpotStage, useSpot, type Spot } from './Spot.tsx'
 import { WholeHouse } from './WholeHouse.tsx'
 import { AutoText, Dialog, Dropzone, EditableTitle, Photo, plural, Remove, sideBySide, Working } from './ui.tsx'
-
-/** Dans l'adresse, à la place d'une photo : la page qui compare des projets entiers. */
-const WHOLE = 'ensemble'
 
 /** Une partie de la maison, ou les éléments qu'on y ajoute. */
 type Tab = Zone | 'element'
@@ -79,23 +77,6 @@ function jobOf(p: Project, { view, root, base, work }: Angle) {
   return { copying, waiting, retouching, doing: copying ? 'reprise' : waiting ? 'rendu' : retouching ? 'retouche' : detecting ? 'zones' : '' } as const
 }
 
-/** Assez de place pour laisser les photos ouvertes à côté du reste (même limite que dans styles.css). */
-const roomy = () => matchMedia('(min-width: 1241px)').matches
-const FOLDED = 'aplomb-photos-repliees'
-/** Le tiroir des photos. Le choix est gardé sur cet appareil ; sur un petit écran, il se referme après chaque photo. */
-function useDrawer(photo?: string) {
-  const [folded, setFolded] = useState(() => {
-    try { return !roomy() || localStorage.getItem(FOLDED) === 'oui' } catch { return !roomy() }
-  })
-  useEffect(() => { if (!roomy()) setFolded(true) }, [photo])
-  const fold = (on: boolean) => {
-    setFolded(on)
-    // Une fenêtre privée peut refuser d'enregistrer : le tiroir marche quand même.
-    try { if (roomy()) localStorage.setItem(FOLDED, on ? 'oui' : 'non') } catch {}
-  }
-  return [folded, fold] as const
-}
-
 export function Renders({ project: p, root, act }: { project: Project; root?: string; act: Act }) {
   const [zone, setZone] = useState<Tab>('mur')
   const [task, setTask] = useState<Task>('materiaux')
@@ -103,7 +84,7 @@ export function Renders({ project: p, root, act }: { project: Project; root?: st
   const [editing, setEditing] = useState<Tool | null>(null)
   const [giving, setGiving] = useState(false)
   const [draft, setDraft] = useDraft(act)
-  const [folded, fold] = useDrawer(root)
+  const { folded, fold, flat, flatten } = useDrawer(root)
   /** « Repeindre plutôt une autre couleur » : on attend un clic sur la photo, puis une teinte. */
   const [picking, setPicking] = useState(false)
   const [from, setFrom] = useState<string>()
@@ -164,7 +145,7 @@ export function Renders({ project: p, root, act }: { project: Project; root?: st
 
   return (
     <div className={`renders${folded ? ' folded' : ''}`}>
-      <Rail project={p} here={angle} whole={whole} folded={folded} onFold={fold} />
+      <Rail project={p} here={angle} whole={whole} folded={folded} flat={flat} onFold={fold} onFlat={flatten} />
       {!folded && <button type="button" className="veil" aria-label="Refermer les photos" onClick={() => fold(true)} />}
 
       {whole ? <WholeHouse project={p} act={act} onOpen={(f) => show(f.root, f.look)} /> : (<>
@@ -221,64 +202,6 @@ export function Renders({ project: p, root, act }: { project: Project; root?: st
 function ZoneFrame({ slot, ...props }: Omit<Parameters<typeof ZoneMap>[0], 'corner' | 'side'> & { slot: HTMLElement | null }) {
   const { frame, full, toggle } = useFull()
   return <div className={`frame${full ? ' full' : ''}`} ref={frame}><ZoneMap {...props} side={full ? 'under' : slot} corner={<FullButton full={full} toggle={toggle} />} /></div>
-}
-
-/** Les dossiers, et les photos de celui qui est ouvert. Replié, il ne reste que ces photos, en tout petit. */
-function Rail({ project: p, here, whole, folded, onFold }: { project: Project; here: Angle; whole: boolean; folded: boolean; onFold: (on: boolean) => void }) {
-  const list = useRef<HTMLDivElement>(null)
-  const link = (to: string) => `#/${p.id}/rendus/${to}`
-  // La photo ouverte reste visible dans la bande, sans faire bouger la page.
-  useEffect(() => {
-    const on = list.current?.querySelector<HTMLElement>('ul [aria-current]')
-    if (!on) return
-    for (const box of [list.current!, on.closest('ul')!]) {
-      const [a, b] = [on.getBoundingClientRect(), box.getBoundingClientRect()]
-      if (a.left < b.left || a.right > b.right) box.scrollLeft += a.left - b.left - (b.width - a.width) / 2
-      if (a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - (b.height - a.height) / 2
-    }
-  }, [here.root, whole, folded])
-  return (
-    <nav className="rail nuit" aria-label="Dossiers et photos">
-      <button type="button" className="fold" aria-expanded={!folded} title={folded ? 'Montrer les dossiers et les photos' : 'Replier les photos'} onClick={() => onFold(!folded)}>
-        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d={folded ? 'M7.500 4l6 6-6 6' : 'M12.500 4l-6 6 6 6'} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        <span>{folded ? 'Photos' : 'Replier'}</span>
-      </button>
-      <div className="rail-list" ref={list}>
-        {/* Sur un téléphone, à la place des dossiers. */}
-        <select aria-label="Dossier" value={whole ? WHOLE : here.view.id} onChange={(e) => { const v = p.views.find((x) => x.id === e.target.value); location.hash = link((v && mainAngle(p, v)?.root) ?? WHOLE) }}>
-          <option value={WHOLE}>Toute la maison</option>
-          {p.views.filter((v) => mainAngle(p, v)).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
-        <a className="all" href={link(WHOLE)} aria-current={whole ? 'page' : undefined}><span>Toute la maison</span><small>{p.variants?.length ? plural(p.variants.length, 'projet complet', 'projets complets') : 'Comparer des projets'}</small></a>
-        {p.views.map((v) => {
-          const angles = anglesOf(p, v)
-          const open = !whole && v.id === here.view.id
-          const first = open ? here : mainAngle(p, v)
-          if (!first) return null
-          return (
-            <section key={v.id}>
-              <a className="folder" href={link(first.root)} aria-current={open ? 'true' : undefined}><span>{v.name}</span><small>{plural(angles.length, 'photo')}</small></a>
-              {open && (
-                <ul>
-                  {angles.map((a, i) => {
-                    const state = stateOf(p, a)
-                    return (
-                      <li key={a.root}>
-                        <a href={link(a.root)} aria-current={a.root === here.root ? 'page' : undefined} title={[a.photo.name, state].filter(Boolean).join(' : ')}>
-                          <Mini project={p} angle={a} alt={`Photo ${i + 1}`} />
-                          {state && <small className={state === 'Modifiée' ? '' : 'alert'}><span>{state}</span></small>}
-                        </a>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </section>
-          )
-        })}
-      </div>
-    </nav>
-  )
 }
 
 /** De quoi repeindre dans le navigateur : la photo sans aucune teinte, et ses zones. */

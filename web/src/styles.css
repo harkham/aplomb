@@ -244,28 +244,37 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
  * Modifier : les photos dans un tiroir à gauche, la photo ouverte au milieu, ce qu'on en fait dans les onglets de droite.
  * À côté l'un de l'autre, tout tient dans l'écran : la page ne défile pas, chaque colonne défile seule s'il le faut.
  */
-.renders { display: grid; grid-template-columns: 196px minmax(0, 1fr) 372px; }
+.renders { display: grid; grid-template-columns: 224px minmax(0, 1fr) 372px; }
 .renders.folded { grid-template-columns: 72px minmax(0, 1fr) 372px; }
-/* Les dossiers, et sous celui qui est ouvert, ses photos. */
-.rail { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 10px 0 0; }
-.rail-list { display: grid; align-content: start; gap: 6px; min-height: 0; padding: 0 8px 24px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ardoise-clair) transparent; }
-.rail section { display: grid; gap: 10px; }
+/* Les dossiers en haut, tous visibles, et leurs photos dessous : seules les photos défilent, sauf s'il y a vraiment beaucoup de dossiers. */
+.rail { display: flex; flex-direction: column; min-height: 0; padding-top: 10px; }
+.rail > * { flex: none; }
+.rail-head { display: flex; align-items: center; gap: 6px; margin: 0 6px 8px 12px; }
+.rail .segmented { flex: 1; min-height: 36px; border-color: #8497a2; }
+.rail .segmented button { min-height: 33px; padding: 4px 6px; font-size: 15px; }
+.rail .segmented button + button { border-color: #8497a2; }
+.rail .segmented button[aria-pressed='true'] { background: #fff; color: var(--ardoise); }
+.rail .fold { flex: none; min-height: 36px; padding: 6px 8px; border-color: transparent; color: var(--brume); font-weight: 400; }
 .rail select { display: none; width: 100%; min-height: 46px; padding: 6px 10px; border: 1.5px solid #8497a2; border-radius: 6px; background: var(--ardoise); color: #fff; font: 600 17px/1.2 var(--titre); }
 .rail a { color: #fff; text-decoration: none; }
 .rail small { color: var(--brume); font-weight: 400; font-size: 14px; }
-.rail .fold { flex: none; justify-content: flex-start; gap: 6px; min-height: 36px; margin-inline: 12px 8px; padding: 6px 8px; border-color: transparent; color: var(--brume); font-weight: 400; font-size: 15px; }
-.rail .all, .rail .folder { display: grid; gap: 1px; padding: 7px 10px; border-left: 4px solid transparent; border-radius: 2px; }
-.rail .all { margin-bottom: 6px; }
-.rail .all span, .rail .folder span { font: 600 17px/1.25 var(--titre); }
-.rail .all:hover, .rail .folder:hover { background: rgb(255 255 255 / .1); }
-.rail .all[aria-current], .rail .folder[aria-current] { border-left-color: var(--lichen); }
-.rail ul { display: grid; gap: 12px; padding: 4px 4px 14px 14px; }
-.rail li a { position: relative; display: block; border-radius: 3px; }
-.rail li img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; }
-.rail li a:hover { box-shadow: 0 0 0 2px var(--brume); }
-.rail li a[aria-current] { box-shadow: 0 0 0 3px var(--lichen); }
-.rail li small { position: absolute; bottom: 0; left: 0; padding: 2px 18px 3px 8px; border-bottom-left-radius: 3px; background: var(--volet); color: #fff; font-weight: 600; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 100%, 0 100%); }
-.rail li .alert { background: var(--lichen); color: var(--ardoise); }
+.rail .all, .rail-folders a { padding: 5px 8px; border-left: 4px solid transparent; border-radius: 2px; }
+.rail .all span, .rail-folders span { font: 600 15px/1.2 var(--titre); }
+.rail .all { display: grid; margin: 0 8px 4px; }
+.rail .all small { line-height: 1.3; }
+.rail :is(.all, .rail-folders a):hover { background: rgb(255 255 255 / .1); }
+.rail :is(.all, .rail-folders a)[aria-current] { border-left-color: var(--lichen); background: rgb(255 255 255 / .1); }
+.rail-folders { flex: 0 1 auto; max-height: 55%; padding: 4px 8px 8px; border-top: 1px solid var(--ardoise-clair); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ardoise-clair) transparent; }
+.rail-folders a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+/* Un nom très long s'arrête à deux lignes : il est entier au survol. */
+.rail-folders span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
+.rail .rail-photos { flex: 0 1 auto; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 9px; min-height: 0; padding: 12px 12px 20px; border-top: 1px solid var(--ardoise-clair); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ardoise-clair) transparent; }
+.rail-photos a { position: relative; display: block; border-radius: 3px; }
+.rail-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; }
+.rail-photos a:hover { box-shadow: 0 0 0 2px var(--brume); }
+.rail-photos a[aria-current] { box-shadow: 0 0 0 3px var(--lichen); }
+.rail-photos small { position: absolute; bottom: 0; left: 0; padding: 1px 14px 2px 6px; border-bottom-left-radius: 3px; background: var(--volet); color: #fff; font-weight: 600; font-size: 13px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 0 100%); }
+.rail-photos .alert { background: var(--lichen); color: var(--ardoise); }
 .veil { display: none; }
 
 .stage { padding: 20px 28px 40px; min-width: 0; }
@@ -294,7 +303,7 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
   #root:has(.renders) > main { flex: 1; min-height: 0; }
   .renders { height: 100%; grid-template-rows: minmax(0, 1fr); }
   .renders .stage, .entire { min-height: 0; overflow-y: auto; }
-  /* Le nom entier est dans la colonne des photos. */
+  /* Le nom entier est au survol. */
   .renders .stage .stage-head { flex-wrap: nowrap; }
   .renders .stage .stage-head > div:first-child { min-width: 0; }
   .renders .stage .stage-head h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -761,13 +770,13 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
 /* Le tiroir. En dessous de 861 px, les photos sont une bande au-dessus de la photo ouverte. */
 @media (min-width: 861px) {
   .folded .rail { align-items: center; }
-  .folded .rail .fold { flex-direction: column; gap: 2px; margin: 0; padding: 6px 4px; font-size: 13px; }
-  .folded .rail-list { padding: 4px 10px 16px; scrollbar-width: none; }
-  .folded .rail :is(.all, .folder) { display: none; }
-  .folded .rail ul { gap: 10px; width: 52px; padding: 3px; }
+  .folded .rail-head { margin: 0 0 6px; }
+  .folded .rail .fold { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 13px; }
+  .folded .rail :is(.all, .rail-folders) { display: none; }
+  .folded .rail .rail-photos { grid-template-columns: 46px; gap: 10px; padding: 3px 13px 16px; border-top: 0; scrollbar-width: none; }
   /* L'étiquette n'a plus la place de son texte : il reste sa couleur, et son nom au survol. */
-  .folded .rail li small { padding: 0; width: 18px; height: 10px; clip-path: polygon(0 0, 65% 0, 100% 100%, 0 100%); }
-  .folded .rail li small span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .folded .rail-photos small { padding: 0; width: 18px; height: 10px; clip-path: polygon(0 0, 65% 0, 100% 100%, 0 100%); }
+  .folded .rail-photos small span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (min-width: 861px) and (max-width: 1240px) {
   .renders:not(.folded) .rail { position: absolute; inset: 0 auto 0 0; z-index: 6; width: 232px; box-shadow: 6px 0 18px rgb(0 0 0 / .35); }
@@ -795,10 +804,8 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .scene3d { position: sticky; top: 0; z-index: 3; height: 44dvh; min-height: 0; border-radius: 0; box-shadow: 0 6px 14px rgb(32 44 53 / .3); }
   .renders.folded { grid-template-columns: minmax(0, 1fr); }
   .renders > .stage, .renders > .entire { grid-column-start: 1; }
-  .rail .fold { display: none; }
-  .rail-list { padding: 0; }
-  .rail section { display: contents; }
-  .rail ul { grid-auto-flow: column; grid-auto-columns: 112px; justify-content: start; padding: 8px 4px; overflow-x: auto; }
+  .rail-head { display: none; }
+  .rail .rail-photos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 112px; justify-content: start; gap: 12px; margin-top: 6px; padding: 8px 4px; border-top: 0; overflow-x: auto; }
   .folders, .materials, .filing { padding: 24px 16px 64px; }
   .tray, .material, .filing-part { padding: 16px; }
   .tray-photos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
@@ -806,7 +813,7 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .dialog-body .take-from { grid-template-columns: 128px minmax(0, 1fr); }
   .rail { padding: 12px 16px 2px; }
   .rail select { display: block; }
-  .rail .all, .rail .folder { display: none; }
+  .rail .all, .rail-folders { display: none; }
   .stage { padding: 14px 16px 28px; }
   .renders .stage { padding: 12px 16px 20px; }
   .result .row { width: 100%; }

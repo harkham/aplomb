@@ -17,8 +17,9 @@ and its limits, in French.
 | `npm run build` | build the interface into `dist/` |
 | `node examples/maison-3d.ts <address> <project id>` | give a project an invented house, to try the 3D view |
 
-The tests run the real server on throwaway data with a fake Codex: nothing is sent to OpenAI. To work on the interface
-without spending your quota, point `CODEX_BIN` at a script of your own and `APLOMB_DATA` at a copy of your data.
+The tests run the real server on throwaway data with a fake Codex: nothing is sent to OpenAI. `test/rail.test.ts` renders a
+component to HTML through Vite, without a browser. To work on the interface without spending your quota, point `CODEX_BIN` at
+a script of your own and `APLOMB_DATA` at a copy of your data.
 
 ## Environment variables
 
@@ -70,7 +71,7 @@ anything on the machine.
 | `shared/variants.ts` | whole-house projects |
 | `shared/catalog.ts` | the catalog; its samples are in `web/public/catalogue/` |
 | `shared/maquette.ts` | the format of the 3D model |
-| `web/src` | the interface; `Renders.tsx` edits a photo, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Spot.tsx` circles the place to retouch, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
+| `web/src` | the interface; `Renders.tsx` edits a photo, `Rail.tsx` lists the folders and the photos beside it, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Spot.tsx` circles the place to retouch, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
 
 The interface, the comments in the code and the names stored in projects are in French.
 
