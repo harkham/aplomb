@@ -8,9 +8,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import sharp from 'sharp'
-import { CODE_STEP, zoneCode, type Project } from '../shared/types.ts'
+import { codeOf, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
+import { CODE_STEP, isBusy, zoneCode, type Layer, type Project } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
+/**
+ * Paints `map.png`, or the map it is told to follow, whatever the photo. As the real one sometimes does, its first answer
+ * has no picture, and it reports a lost connection before it ends well.
+ */
+const codex = path.join(data, 'codex')
 let server: ChildProcess
 let port = 0
 let url = ''
@@ -25,7 +31,7 @@ const freePort = () => new Promise<number>((resolve) => {
 async function start() {
   server = spawn(process.execPath, ['server/index.ts'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { PATH: process.env.PATH, HOME: data, APLOMB_DATA: data, PORT: String(port), CODEX_BIN: path.join(data, 'no-codex') },
+    env: { PATH: process.env.PATH, HOME: data, APLOMB_DATA: data, PORT: String(port), CODEX_BIN: codex, CODEX_HOME: data },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
   for (let i = 0; i < 100; i++) {
@@ -57,6 +63,21 @@ const photo = async (name: string) => {
 }
 
 before(async () => {
+  fs.writeFileSync(codex, `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2), home = process.env.CODEX_HOME
+if (args[0] === 'debug') console.log('{"models":[]}')
+if (args[0] !== 'exec') process.exit()
+process.stdin.resume().on('end', () => {
+  const calls = path.join(home, 'calls'), n = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').length : 0
+  const images = args.filter((a, i) => args[i - 1] === '--image'), id = 'thread-' + n
+  fs.appendFileSync(calls, String(images.length))
+  if (n) {
+    fs.mkdirSync(path.join(home, 'generated_images', id), { recursive: true })
+    fs.copyFileSync(images[2] ?? path.join(home, 'map.png'), path.join(home, 'generated_images', id, 'a.png'))
+  }
+  for (const e of [{ type: 'thread.started', thread_id: id }, { type: 'error', message: 'Reconnecting... 1/5' }, { type: 'item.completed', item: { type: 'agent_message', text: '{"libelle":"ok"}' } }, { type: 'turn.completed' }]) console.log(JSON.stringify(e))
+})
+`, { mode: 0o755 })
   port = await freePort()
   url = `http://localhost:${port}`
   await start()
@@ -129,4 +150,51 @@ test('a share link opens one project, until sharing stops', async () => {
   assert.equal((await fetch(`${url}/voir/${'x'.repeat(22)}`)).status, 404, 'a guessed address')
   await call('DELETE', `/projects/${id}/share`)
   assert.equal((await open()).status, 404)
+})
+
+test('walls are told apart, and one left as it is stays so on the next photo of the folder', async () => {
+  // Two walls that touch, under one roof, on a black sky.
+  const rect = (x: number, y: number, w: number, h: number, fill: string) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`
+  await sharp(Buffer.from(`<svg width="900" height="600">${rect(0, 0, 900, 600, '#000')}${rect(0, 100, 900, 100, '#00f')}${rect(0, 200, 300, 300, '#f00')}${rect(300, 200, 600, 300, '#f0f')}</svg>`)).png().toFile(path.join(data, 'map.png'))
+  const { id } = await call('POST', '/projects', { name: 'House' })
+  const folder = (await call('POST', `/projects/${id}/views`, { name: 'Yard' })).views[0].id
+  const roots: string[] = []
+  for (const name of ['a.jpg', 'b.jpg']) {
+    const form = await photo(name)
+    form.set('viewId', folder)
+    roots.push((await call('POST', `/projects/${id}/photos`, form)).photos.at(-1)!.id)
+  }
+  const detect = async (root: string): Promise<{ layer: Layer; pans: Pans }> => {
+    let p = await call('POST', `/projects/${id}/photos/${root}/layer/detect`)
+    const find = () => p.views.flatMap((v) => v.layers).find((l) => l.pictureId === root)!
+    for (let i = 0; i < 100 && isBusy(find().status); i++) {
+      await new Promise((r) => setTimeout(r, 100))
+      p = await call('GET', `/projects/${id}`)
+    }
+    assert.equal(find().status, 'done', find().error)
+    const file = Buffer.from(await (await fetch(`${url}/files/${id}/${find().file}`)).arrayBuffer())
+    const { data: raw, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true })
+    return { layer: find(), pans: fromPixels(raw, info.channels, info) }
+  }
+  const at = (p: Pans, x: number, y: number) => p.ids[y * p.width + x]
+
+  const first = await detect(roots[0])
+  const [left, right] = [at(first.pans, 100, 350), at(first.pans, 700, 350)]
+  assert.ok(left && right && left !== right)
+  assert.equal(codeOf(first.pans, left), zoneCode('mur'))
+  assert.equal(codeOf(first.pans, at(first.pans, 100, 150)), zoneCode('toit'))
+  assert.ok(Math.abs(first.layer.shares.mur! - 0.5) < 0.02)
+
+  first.pans.off[left] = 1
+  const png = await sharp(toPixels(first.pans), { raw: { width: 900, height: 600, channels: 3 } }).png().toBuffer()
+  const zones = new FormData()
+  zones.set('calque', new File([new Uint8Array(png)], 'zones.png'))
+  const saved = (await call('PUT', `/projects/${id}/photos/${roots[0]}/layer`, zones)).views.flatMap((v) => v.layers)[0]
+  assert.ok(Math.abs(saved.shares.mur! - 1 / 3) < 0.02, 'only the wall that changes counts')
+
+  const second = await detect(roots[1])
+  assert.equal(codeOf(second.pans, at(second.pans, 700, 350)), zoneCode('mur'))
+  assert.ok(at(second.pans, 100, 350), 'the wall is still known')
+  assert.equal(codeOf(second.pans, at(second.pans, 100, 350)), 0, 'and left as it is')
+  assert.equal(fs.readFileSync(path.join(data, 'calls'), 'utf8'), '113', 'one image, asked again, then the photo with its model and its map')
 })

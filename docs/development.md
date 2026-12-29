@@ -32,7 +32,9 @@ without spending your quota, point `CODEX_BIN` at a script of your own and `APLO
 
 ## How an image is made
 
-1. **Zones.** Codex paints the photo in flat colors: wall, roof, joinery, ground. The result becomes a mask you can correct.
+1. **Zones.** Codex paints the photo in flat colors: one per wall face and per roof, then joinery and ground. The result
+   becomes a mask made of parts, that you can leave as they are, split or draw. A mask corrected by hand guides the detection
+   on the other photos of the folder.
 2. **Material.** Codex redraws the photo with one material on one zone.
 3. **Assembly.** Through the mask, the server puts only that zone back on the real photo. Outside the zones that change, the
    photo is untouched, pixel for pixel. This is also why materials combine instantly once they exist.
@@ -47,7 +49,7 @@ anything on the machine.
 | `server/codex.ts` | runs `codex exec`, chooses the model, reads the quota |
 | `server/prompts.ts` | what Codex is asked: this is where the quality of the images is tuned |
 | `server/jobs.ts` | assembling, detecting zones, retouching, rendering, correcting, repeating on another photo |
-| `server/layers.ts` | the mask, and putting renders back on the real photo |
+| `server/layers.ts` | the mask, and putting renders back on the real photo. Its colors must match those named in `server/prompts.ts` |
 | `server/warp.ts` | perspective: places a model on the photo, straightens an object, measures where the AI drew it |
 | `server/export.ts`, `server/presentation.ts` | PDF boards and ZIP, the presentation for a client |
 | `server/filing.ts`, `server/maps.ts` | the file for the town hall, and the IGN public services it needs |
@@ -57,6 +59,7 @@ anything on the machine.
 | `server/pdf.ts` | the layout all PDFs share |
 | `server/store.ts` | reading, saving and converting projects |
 | `shared/types.ts` | what a project is made of |
+| `shared/pans.ts` | the parts of the mask (one per wall face, roof or door): how they are stored in the PNG, split, and snapped to a corner |
 | `shared/filing.ts` | which documents are required, and what they still lack |
 | `shared/wall.ts`, `shared/plan.ts` | the wall around an element, and the geometry of a wall in a photo |
 | `shared/tint.ts`, `shared/paints.ts` | repainting a photo, and the colors offered |
@@ -64,7 +67,7 @@ anything on the machine.
 | `shared/variants.ts` | whole-house projects |
 | `shared/catalog.ts` | the catalog; its samples are in `web/public/catalogue/` |
 | `shared/maquette.ts` | the format of the 3D model |
-| `web/src` | the interface; `Renders.tsx` edits a photo, `Painter.tsx` draws zones, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
+| `web/src` | the interface; `Renders.tsx` edits a photo, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
 
 The interface, the comments in the code and the names stored in projects are in French.
 

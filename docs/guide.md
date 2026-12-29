@@ -5,7 +5,7 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 ## En bref
 
 1. **Photos** : créer un dossier par côté de la maison, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule.
-2. **Modifier** : ouvrir une photo, « Détecter les zones », choisir une partie de la maison, puis un matériau. Chaque partie se crée séparément, et toutes les combinaisons déjà créées s'assemblent ensuite instantanément, sans Codex. Chaque photo garde ses propres changements. « Retenir cette version » garde une combinaison.
+2. **Modifier** : ouvrir une photo, « Détecter les zones », toucher ce qui ne doit pas changer, choisir une partie de la maison, puis un matériau. Chaque partie se crée séparément, et toutes les combinaisons déjà créées s'assemblent ensuite instantanément, sans Codex. Chaque photo garde ses propres changements. « Retenir cette version » garde une combinaison.
 3. **Appliquer les mêmes changements** : sur une autre photo du dossier, l'appli propose de reprendre ce qui a été fait sur la première. Voir plus bas.
 4. **Matériaux et consignes** : un catalogue de 32 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
 5. **Partager** : un lien à envoyer à la famille ou à un artisan, une présentation en un seul fichier à envoyer au client, des planches PDF A3, ou un ZIP de toutes les images.
@@ -48,7 +48,7 @@ Le rendu imite une photo. À l'ouverture, la lumière du ciel est calculée une 
 
 ## Les surfaces et le budget
 
-L'échelle vient d'une porte de la photo, supposée haute de 2,05 m. Sur une façade vue de face, la surface est juste à 10 ou 20 % près. Vue de biais, elle peut être fausse du simple au double : mesurer alors une longueur sur place et la reporter sur la photo (« Corriger les zones », puis « Mesurer »).
+L'échelle vient d'une porte de la photo, supposée haute de 2,05 m. Sur une façade vue de face, la surface est juste à 10 ou 20 % près. Vue de biais, elle peut être fausse du simple au double : mesurer alors une longueur sur place et la reporter sur la photo (« Zones », puis « Mesurer »). Seuls les murs à changer sont comptés.
 
 Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, pose comprise, relevée fin 2026 : [murs en pierre](https://www.habitatpresto.com/mag/maconnerie/prix-renovation-mur-pierre), [joints](https://www.ootravaux.fr/construction-renovation/maconnerie-fondations/maconnerie/joint-de-pierre-prix.html), [enduits](https://www.lamaisonsaintgobain.fr/facades/conseils/avant-de-vous-lancer-dans-les-travaux-de-facades/prix-enduit-m2), [bardage](https://www.lamaisonsaintgobain.fr/facades/conseils/embellissement-de-la-facade/prix-bardage-exterieur-au-m2), toiture ([1](https://www.prix-travaux-m2.com/prix-toiture.php), [2](https://info.fr/toiture-et-charpente/), [3](https://abctravaux.org/prix-m2-toiture/)), [peinture des volets](https://www.prix-travaux-m2.com/prix-peinture-volets-bois.php), [portes de garage](https://abctravaux.org/prix-porte-de-garage-sectionnelle/), fenêtres ([1](https://www.lamaisonsaintgobain.fr/guides-travaux/menuiseries-exterieures/prix-fenetre-pvc), [2](https://www.prix-pose.com/fenetre-porte-veranda)). Elles sont dans `shared/prices.ts`. L'échafaudage, la dépose et les réparations ne sont pas comptés à part.
 
@@ -58,7 +58,23 @@ Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, po
 
 ## Les zones
 
-Elles disent quelle partie de la photo est un mur, un toit, une menuiserie ou un sol (le « calque », dans le code). Ailleurs, la vraie photo reste intacte au pixel près. Codex les détecte, et « Corriger les zones » permet de les ajuster : changer ou effacer un pan entier d'un clic, couper un mur en deux à un angle, peindre, tracer un contour. L'outil « Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
+Elles disent quelle partie de la photo est un mur, un toit, une menuiserie ou un sol (le « calque », dans le code). Ailleurs, la vraie photo reste intacte au pixel près.
+
+Codex les détecte, en séparant chaque mur : une dépendance et le bâtiment derrière elle sont deux parties différentes. L'affichage « Zones », à côté de « Avant / après », s'ouvre alors tout seul. Toucher une partie de la maison permet de dire ce que c'est, ou de la « Laisser tel quel » : elle est alors hachurée, ne change plus et ne compte plus dans les m². Le choix est enregistré aussitôt, et on peut revenir dessus.
+
+**Les autres photos du dossier suivent.** Une fois des zones corrigées sur une photo, la détection s'en sert de modèle sur les autres photos du même dossier : le mur laissé tel quel le reste. Une photo dont les zones existaient déjà ne change pas toute seule : utiliser « Refaire la détection ». Les zones corrigées avec une version plus ancienne servent de modèle après une nouvelle correction.
+
+**Quand deux murs n'en font qu'un**, « Séparer deux murs » propose trois gestes :
+
+- toucher l'angle entre les deux murs : la coupe se fait d'aplomb, du haut en bas ;
+- tirer un trait sur l'angle, même à peu près, et sans aller jusqu'aux bords : la coupe se cale sur l'arête qu'elle trouve sur la photo ;
+- entourer la partie à détacher.
+
+La plus petite partie est ensuite choisie toute seule : il reste à dire quoi en faire. Entre deux murs de la même pierre et dans la même lumière, il n'y a pas d'arête à trouver : la coupe suit alors le trait tel qu'il est tracé. « Revenir en arrière » annule.
+
+« Dessiner » sert à ajouter ce que Codex a oublié, au pinceau ou point par point. « Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
+
+Tous les murs à changer reçoivent le même matériau : on ne peut pas encore en poser un différent sur chacun.
 
 ## Ajouter une porte, une fenêtre
 

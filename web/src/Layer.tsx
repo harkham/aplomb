@@ -1,27 +1,108 @@
-import { useEffect, useRef, useState } from 'react'
-import { areaOf, isBusy, layerOf, roundArea, ZONE_INFO, zoneCode, ZONES, type Angle, type Layer, type Picture, type Project, type Scale } from '../../shared/types.ts'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { codeOf, type Pans } from '../../shared/pans.ts'
+import { anglesOf, areaOf, isBusy, layerOf, roundArea, ZONE_INFO, zoneCode, ZONES, type Angle, type Layer, type Picture, type Project, type Scale } from '../../shared/types.ts'
 import { src, type Act } from './api.ts'
-import { loadCodes, tint } from './mask.ts'
-import { Painter, type Tool } from './Painter.tsx'
+import { Still } from './Compare.tsx'
+import { loadPans, panAt, tint, toPng } from './mask.ts'
+import { Painter, Paints, withZone, type Tool } from './Painter.tsx'
 import { Remove } from './ui.tsx'
 
 const COLORS = Object.fromEntries(ZONES.map((z) => [zoneCode(z), ZONE_INFO[z].color]))
 const PAINTS = ZONES.map((z) => ({ code: zoneCode(z), name: ZONE_INFO[z].name, color: ZONE_INFO[z].color }))
 
-/** Les zones en couleurs, posées sur la photo. */
-export function Tint({ projectId, layer, pic }: { projectId: string; layer: Layer; pic: Picture }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  // La moitié de la taille suffit pour un aperçu.
-  const [w, h] = [Math.round(pic.width / 2), Math.round(pic.height / 2)]
+const LEAVE = 'Laisser tel quel'
+
+/**
+ * Les zones en couleurs sur la photo. On touche un mur, un toit ou une porte, et on dit ce qu'il faut en faire. Chaque choix
+ * est enregistré aussitôt : rien à ouvrir, rien à valider.
+ */
+export function ZoneMap({ project: p, angle, act, corner, onEdit, onDone }: { project: Project; angle: Angle; act: Act; corner?: ReactNode; onEdit: (tool: Tool) => void; onDone: () => void }) {
+  const { view, root, base } = angle
+  const layer = layerOf(view, base)!
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [pans, setPans] = useState<Pans | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [chosen, setChosen] = useState(0)
+  const [pointed, setPointed] = useState(0)
+  const [missed, setMissed] = useState(false)
+  const bar = useRef<HTMLDivElement>(null)
+  /** Le dernier état à envoyer. Un choix fait pendant un envoi part juste après. */
+  const next = useRef<Pans | null>(null)
+  const sending = useRef(false)
+
+  const url = `/files/${p.id}/${layer.file}`
+  const load = () => loadPans(url, base.width, base.height)
   useEffect(() => {
     let alive = true
-    loadCodes(`/files/${projectId}/${layer.file}`, w, h).then((codes) => {
-      const ctx = alive && ref.current?.getContext('2d')
-      if (ctx) tint(ctx, codes, COLORS)
-    }, () => {})
+    load().then((found) => {
+      // Un choix plus récent est déjà à l'écran.
+      if (!alive || sending.current) return
+      setFailed(false)
+      setPans(found)
+    }, () => alive && setFailed(true))
     return () => { alive = false }
-  }, [projectId, layer.file, w, h])
-  return <canvas ref={ref} className="tint" width={w} height={h} aria-hidden="true" />
+  }, [url, base.width, base.height])
+  useEffect(() => { setChosen(0) }, [base.id])
+  // Sur un téléphone, les choix sont sous l'écran quand on touche la photo.
+  useEffect(() => { if (chosen) bar.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [chosen])
+  const edit = (tool: Tool) => { setChosen(0); onEdit(tool) }
+  useEffect(() => {
+    const ctx = pans && canvas.current?.getContext('2d')
+    if (ctx) tint(ctx, pans, COLORS, chosen || pointed)
+  }, [pans, chosen, pointed])
+
+  const choose = async (code: number) => {
+    if (!pans || !chosen) return
+    const changed = withZone(pans, chosen, code)
+    setPans(changed)
+    next.current = changed
+    if (sending.current) return
+    sending.current = true
+    let ok = true
+    while (ok && next.current) {
+      const form = new FormData()
+      const png = await toPng(next.current)
+      next.current = null
+      form.append('calque', new File([png], 'calque.png', { type: 'image/png' }))
+      ok = !!(await act('PUT', `/photos/${root}/layer`, form))
+    }
+    sending.current = false
+    next.current = null
+    // L'envoi a échoué : l'écran revient à ce qui est vraiment enregistré.
+    if (!ok) load().then(setPans, () => setFailed(true))
+  }
+  const under = (e: PointerEvent, slack: number) => {
+    if (!pans) return 0
+    const r = canvas.current!.getBoundingClientRect()
+    const k = base.width / r.width
+    return panAt(pans, { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }, slack * k)
+  }
+  const now = pans && chosen ? codeOf(pans, chosen) : undefined
+
+  return (
+    <>
+      <Still
+        id={base.id} url={src(p.id, base, 'full')} ratio={base.width / base.height} alt="La photo d'aujourd'hui, avec ses zones en couleurs" corner={corner}
+        onTap={(e) => { const id = under(e, 10); setMissed(!!pans && !id); setChosen(id === chosen ? 0 : id) }} onHover={(e) => setPointed(e ? under(e, 0) : 0)}
+        over={<canvas ref={canvas} className="tint" width={base.width} height={base.height} aria-hidden="true" />}
+      >
+        <span className="tag left">{failed ? 'Les zones ne se chargent pas' : !pans ? 'Chargement des zones' : 'Touchez une partie de la maison'}</span>
+      </Still>
+      <div className="pan-bar">
+        <div className="pan-choice" ref={bar} aria-live="polite">{now === undefined
+          ? <p>{missed ? 'Aplomb ne connaît rien à cet endroit. Pour l’ajouter, utilisez « Dessiner ».' : 'Touchez un mur, un toit ou une porte pour dire ce que c’est, ou pour le laisser tel quel. Ce qui est hachuré ne changera pas.'}</p>
+          : <><p><strong>{now ? ZONE_INFO[ZONES[now - 1]].name : 'Laissé tel quel'}</strong>{now ? 'Cette partie recevra le matériau choisi.' : 'Cette partie gardera son aspect d’aujourd’hui.'}</p><Paints paints={PAINTS} erase={LEAVE} value={now} onPick={choose} /></>}</div>
+        <div className="row">
+          <button type="button" className="primary" onClick={onDone}>C'est bon</button>
+          <button type="button" onClick={() => edit('couper')}>Séparer deux murs</button>
+          <button type="button" onClick={() => edit('contour')}>Dessiner</button>
+          <button type="button" onClick={() => edit('mesure')}>Mesurer</button>
+          <Remove question="Remplacer ces zones" onConfirm={() => act('POST', `/photos/${root}/layer/detect`)}>Refaire la détection</Remove>
+        </div>
+        <Legend layer={layer} pic={base} />
+      </div>
+    </>
+  )
 }
 
 const areas = (layer: Layer, base: Picture) =>
@@ -57,7 +138,7 @@ export function LayerEditor({ project: p, angle, act, tool, onClose }: { project
   return (
     <Painter
       title="Les zones de cette photo" src={src(p.id, base, 'full')} width={base.width} height={base.height} paints={PAINTS}
-      layerUrl={layer?.file && `/files/${p.id}/${layer.file}`} tools={['pan', 'couper', 'pinceau', 'contour', 'mesure', 'main']} firstTool={tool ?? (layer?.file ? 'pan' : 'contour')}
+      layerUrl={layer?.file && `/files/${p.id}/${layer.file}`} tools={['pan', 'couper', 'pinceau', 'contour', 'mesure', 'main']} erase={LEAVE} firstTool={tool ?? (layer?.file ? 'pan' : 'contour')}
       scale={layer?.scale} submit="Enregistrer les zones"
       measured={(shares, scale) => (
         <>
@@ -72,8 +153,9 @@ export function LayerEditor({ project: p, angle, act, tool, onClose }: { project
 }
 
 /** Avant de changer quoi que ce soit : dire où sont les murs, le toit, les ouvertures et le sol. */
-export function DetectCard({ angle, act, main, onDraw }: { angle: Angle; act: Act; main: boolean; onDraw: () => void }) {
+export function DetectCard({ project: p, angle, act, main, onDraw }: { project: Project; angle: Angle; act: Act; main: boolean; onDraw: () => void }) {
   const layer = layerOf(angle.view, angle.base)
+  const guided = anglesOf(p, angle.view).some((a) => a.root !== angle.root && layerOf(a.view, a.base)?.checked)
   const detect = () => act('POST', `/photos/${angle.root}/layer/detect`)
   // Pendant la détection, c'est la photo qui montre l'avancement.
   if (layer?.file || isBusy(layer?.status)) return null
@@ -82,7 +164,7 @@ export function DetectCard({ angle, act, main, onDraw }: { angle: Angle; act: Ac
   return (
     <section className="card">
       <h2>Détecter les zones</h2>
-      {layer?.status === 'error' ? <p className="error">{layer.error}</p> : <p>Aplomb repère les murs, la toiture, les portes et volets, et le sol. Les matériaux se poseront exactement là.</p>}
+      {layer?.status === 'error' ? <p className="error">{layer.error}</p> : <p>Aplomb repère chaque mur, chaque toit, les portes et volets, et le sol. {guided ? 'Il suivra vos choix sur les autres photos de ce dossier : ce que vous y avez laissé tel quel le restera ici.' : 'Vous direz ensuite lesquels changent, en les touchant.'}</p>}
       <div className="row">
         <button type="button" className="primary" onClick={detect}>{layer?.status === 'error' ? 'Relancer' : 'Détecter les zones'}</button>
         <button type="button" className="quiet" onClick={onDraw}>Les dessiner moi-même</button>

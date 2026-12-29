@@ -1,24 +1,31 @@
 import sharp from 'sharp'
+import { codeOf } from '../shared/pans.ts'
 import { coat } from '../shared/tint.ts'
 import { rootOf, zoneCode, type AutoSize, type Layer, type Picture, type Project, type View } from '../shared/types.ts'
 import { areasOf, isGuess, knownSizes, referenceOf, type Codes } from '../shared/wall.ts'
-import { readCodes } from './layers.ts'
+import { readCodes, readPans } from './layers.ts'
 import { filePath, save } from './store.ts'
 
 /** Le calque se lit en plus petit : c'est bien assez précis pour trouver un mur. */
 const SMALL = 1000
 
-export async function smallCodes(p: Project, layer: Layer | undefined, base: Picture): Promise<Codes> {
+const smallSize = (base: Picture) => {
   const k = Math.min(1, SMALL / base.width)
-  const size = { width: Math.round(base.width * k), height: Math.round(base.height * k) }
+  return { width: Math.round(base.width * k), height: Math.round(base.height * k) }
+}
+export async function smallCodes(p: Project, layer: Layer | undefined, base: Picture): Promise<Codes> {
+  const size = smallSize(base)
   return { ...size, codes: layer?.file ? await readCodes(p.id, layer.file, size) : new Uint8Array(size.width * size.height) }
 }
 
 async function measureLayer(p: Project, view: View, layer: Layer, base: Picture): Promise<Omit<AutoSize, 'key'>> {
-  const codes = await smallCodes(p, layer, base)
+  const pans = await readPans(filePath(p.id, layer.file!), smallSize(base))
+  /** Ce qui est à changer, et toute la maison telle qu'elle est, murs laissés de côté compris. */
+  const codes = { ...smallSize(base), codes: pans.ids.map((id) => (id ? codeOf(pans, id) : 0)) }
+  const house = { ...codes, codes: pans.ids.map((id) => pans.zones[id]) }
   const known = knownSizes(view, base, layer)
-  const ref = referenceOf(codes, known)
-  const areas = ref ? areasOf(codes, ref) : {}
+  const ref = referenceOf(house, known)
+  const areas = ref ? areasOf(house, ref, codes.codes) : {}
   // Une peinture ne couvre que les pans de cette couleur, pas les vitres.
   const code = zoneCode('menuiserie')
   const all = codes.codes.reduce((n, c) => n + +(c === code), 0)
