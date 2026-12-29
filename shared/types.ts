@@ -448,6 +448,23 @@ export interface ProjectSummary {
   sides: SideSummary[]
 }
 
+/** Un projet supprimé et les copies de chaque jour se gardent ce temps-là. */
+export const KEPT_DAYS = 30
+/** Un projet tel qu'il était ce jour-là. */
+export interface ProjectCopy {
+  at: number
+  photos: number
+  renders: number
+  scenes: number
+}
+export interface TrashedProject {
+  id: string
+  name: string
+  /** Quand il a été supprimé. */
+  at: number
+  photos: number
+}
+
 export interface CodexModel {
   id: string
   name: string

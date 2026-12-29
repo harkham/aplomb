@@ -25,6 +25,7 @@ import { facesOf, guessMaterials } from '../shared/variants.ts'
 import { codexInfo, models } from './codex.ts'
 import { buildPdf, buildZip, safeName, sheetsOf, wholeOf, type Scope } from './export.ts'
 import { buildFiling, buildFilingZip, facadeOf, isPiece, straightFacade } from './filing.ts'
+import { copiesOf, emptyTrash, listTrash, restoreCopy, restoreTrash, startCopies, trashProject } from './copies.ts'
 import { summaryOf } from './home.ts'
 import { storePicture } from './images.ts'
 import {
@@ -39,7 +40,7 @@ import { saveSettings, settings } from './settings.ts'
 import { groupsOf, guestPages, newToken } from './share.ts'
 import { cutOut } from './warp.ts'
 import {
-  createProject, deleteProject, dropFile, dropLoose, dropPicture, filePath, forgetRenders, getProject, listProjects, looseOf, moveAngle, newId, newView, save, workOf,
+  createProject, dropFile, dropLoose, dropPicture, filePath, forgetRenders, getProject, listProjects, looseOf, moveAngle, newId, newView, save, workOf,
 } from './store.ts'
 
 const PORT = Number(process.env.PORT ?? 4173)
@@ -270,11 +271,32 @@ app.patch('/api/projects/:id/maquette', async (c) => {
   p.maquette.looks = finishesOf(p.maquette, (await body(c)).looks)
   return c.json(save(p))
 })
+const stopJobs = (p: Project) => { for (const job of [...p.renders, ...p.views.flatMap(jobsOf)]) cancel(job.id) }
 app.delete('/api/projects/:id', (c) => {
   const p = projectOf(c)
-  for (const job of [...p.renders, ...p.views.flatMap(jobsOf)]) cancel(job.id)
-  deleteProject(p.id)
+  stopJobs(p)
+  trashProject(p.id)
   return c.json({ ok: true })
+})
+
+// Revenir en arrière : les copies d'un projet, et la corbeille
+app.get('/api/projects/:id/copies', (c) => c.json(copiesOf(projectOf(c).id)))
+app.post('/api/projects/:id/copies/:at/restore', (c) => {
+  const p = projectOf(c)
+  stopJobs(p)
+  const back = restoreCopy(p, Number(c.req.param('at')))
+  if (!back) throw fail(404, "Cette copie n'existe plus, ou ne s'ouvre pas.")
+  return c.json(back)
+})
+app.get('/api/trash', (c) => c.json(listTrash()))
+app.post('/api/trash/:id/restore', (c) => {
+  const p = restoreTrash(c.req.param('id'))
+  if (!p) throw fail(404, "Ce projet n'est plus dans la corbeille.")
+  return c.json(p)
+})
+app.delete('/api/trash/:id', (c) => {
+  emptyTrash(c.req.param('id'))
+  return c.json(listTrash())
 })
 
 // Photos de la maison
@@ -930,6 +952,7 @@ app.all('/api/*', () => { throw fail(404, 'Adresse inconnue.') })
 app.use('*', serveStatic({ root: path.relative(process.cwd(), DIST) || '.' }))
 
 serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
+  startCopies()
   console.log(`\n  Aplomb est prêt : ${PUBLIC?.origin ?? `http://localhost:${PORT}`}`)
   if (SHARED) {
     for (const ip of lan()) console.log(`  Depuis un autre appareil du même réseau : http://${ip}:${PORT}/?cle=${KEY}`)

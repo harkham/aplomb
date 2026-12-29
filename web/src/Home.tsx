@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
-import type { Project, ProjectSummary } from '../../shared/types.ts'
+import type { Project, ProjectSummary, TrashedProject } from '../../shared/types.ts'
 import { call, useCodex } from './api.ts'
 import { Band, Duo, type Tile } from './Band.tsx'
+import { Copies, Trash } from './Kept.tsx'
 import { Logo, Mark } from './Logo.tsx'
 import { Dialog, plural, Remove } from './ui.tsx'
 
@@ -20,9 +21,15 @@ const linkTo = (p: ProjectSummary) => `#/${p.id}/${p.sides.length ? 'rendus' : '
 
 export function Home({ onError }: { onError: (m: string) => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [trash, setTrash] = useState<TrashedProject[]>([])
   const [creating, setCreating] = useState(false)
+  const [emptying, setEmptying] = useState(false)
+  const [copies, setCopies] = useState<ProjectSummary>()
   const { openSettings } = useCodex()
-  const load = () => call<ProjectSummary[]>('GET', '/projects').then(setProjects, (e: Error) => onError(e.message))
+  const load = () => {
+    call<ProjectSummary[]>('GET', '/projects').then(setProjects, (e: Error) => onError(e.message))
+    call<TrashedProject[]>('GET', '/trash').then(setTrash, () => {})
+  }
   useEffect(() => { load() }, [])
   const remove = (id: string) => call('DELETE', `/projects/${id}`).then(load, (e: Error) => onError(e.message))
 
@@ -33,12 +40,18 @@ export function Home({ onError }: { onError: (m: string) => void }) {
         <button type="button" className="quiet" onClick={openSettings}>Réglages</button>
         {!!projects?.length && <button type="button" onClick={() => setCreating(true)}>Nouveau projet</button>}
       </header>
-      {projects ? <Projects projects={projects} onRemove={remove} start={<Create onError={onError} />} /> : <main className="home" />}
+      {projects ? (
+        <Projects projects={projects} onRemove={remove} onCopies={setCopies} start={<Create onError={onError} />}>
+          {trash.length > 0 && <p className="to-trash"><button type="button" className="quiet" onClick={() => setEmptying(true)}>Corbeille : {plural(trash.length, 'projet supprimé', 'projets supprimés')}</button></p>}
+        </Projects>
+      ) : <main className="home" />}
       {creating && (
         <Dialog title="Nouveau projet" onClose={() => setCreating(false)} footer={<><button type="button" onClick={() => setCreating(false)}>Annuler</button><button type="submit" form="create" className="primary">Créer le projet</button></>}>
           <Create onError={onError} id="create" />
         </Dialog>
       )}
+      {emptying && <Trash list={trash} onChange={load} onError={onError} onClose={() => setEmptying(false)} />}
+      {copies && <Copies project={copies} onChange={load} onError={onError} onClose={() => setCopies(undefined)} />}
     </>
   )
 }
@@ -66,8 +79,14 @@ function Create({ onError, id }: { onError: (m: string) => void; id?: string }) 
   )
 }
 
+interface Manage {
+  onRemove: (id: string) => void
+  /** Revenir à une copie du projet. */
+  onCopies: (p: ProjectSummary) => void
+}
+
 /** Le projet en cours en grand, les autres dessous. */
-export function Projects({ projects: [latest, ...others], onRemove, start }: { projects: ProjectSummary[]; onRemove: (id: string) => void; start: ReactNode }) {
+export function Projects({ projects: [latest, ...others], start, children, ...manage }: Manage & { projects: ProjectSummary[]; start: ReactNode; children?: ReactNode }) {
   if (!latest) {
     return (
       <main className="home">
@@ -78,6 +97,7 @@ export function Projects({ projects: [latest, ...others], onRemove, start }: { p
           </div>
           <Band tiles={EXAMPLE} label="Exemple : la même ferme, trois projets" />
         </div>
+        {children}
       </main>
     )
   }
@@ -88,7 +108,7 @@ export function Projects({ projects: [latest, ...others], onRemove, start }: { p
         <div className="latest-head">
           <div>
             <h2>{latest.name}</h2>
-            <Facts project={latest} onRemove={onRemove} />
+            <Facts project={latest} {...manage} />
           </div>
           {latest.photos > 0 && <a className="button primary" href={linkTo(latest)}>Ouvrir le projet</a>}
         </div>
@@ -105,24 +125,28 @@ export function Projects({ projects: [latest, ...others], onRemove, start }: { p
       {others.length > 0 && (
         <section className="others">
           <h2>Autres projets</h2>
-          <ul>{others.map((p) => <Card key={p.id} project={p} onRemove={onRemove} />)}</ul>
+          <ul>{others.map((p) => <Card key={p.id} project={p} {...manage} />)}</ul>
         </section>
       )}
+      {children}
     </main>
   )
 }
 
-function Facts({ project: p, onRemove }: { project: ProjectSummary; onRemove: (id: string) => void }) {
+function Facts({ project: p, onRemove, onCopies }: Manage & { project: ProjectSummary }) {
   return (
     <div className="facts">
       <span>{p.photos ? plural(p.photos, 'photo') : 'Aucune photo'}{p.scenes > 0 && `, ${plural(p.scenes, 'version retenue', 'versions retenues')}`}</span>
       {p.news > 0 && <mark>{plural(p.news, 'nouvel avis', 'nouveaux avis')}</mark>}
-      <Remove question="Tout supprimer" onConfirm={() => onRemove(p.id)} />
+      <span className="row">
+        <button type="button" className="quiet" onClick={() => onCopies(p)}>Sauvegardes</button>
+        <Remove question="Mettre à la corbeille" onConfirm={() => onRemove(p.id)} />
+      </span>
     </div>
   )
 }
 
-function Card({ project: p, onRemove }: { project: ProjectSummary; onRemove: (id: string) => void }) {
+function Card({ project: p, ...manage }: Manage & { project: ProjectSummary }) {
   const [tile] = tilesOf(p)
   // Le fil suit la souris, puis revient au milieu.
   const follow = (e: PointerEvent<HTMLElement>) => {
@@ -136,7 +160,7 @@ function Card({ project: p, onRemove }: { project: ProjectSummary; onRemove: (id
         {tile ? <Duo tile={tile} sizes="(max-width: 860px) 92vw, 440px">{tile.project && <i className="split-line" />}</Duo> : <span className="nocover"><Mark /></span>}
         <strong>{p.name}</strong>
       </a>
-      <Facts project={p} onRemove={onRemove} />
+      <Facts project={p} {...manage} />
     </li>
   )
 }

@@ -62,6 +62,7 @@ anything on the machine.
 | `server/pdf.ts` | the layout all PDFs share |
 | `server/home.ts` | what the home page shows of each project |
 | `server/store.ts` | reading, saving and converting projects |
+| `server/copies.ts` | the daily copies and the trash. A copy shares its images with the project through hard links: never write an image again under the same name |
 | `shared/types.ts` | what a project is made of |
 | `shared/pans.ts` | the parts of the mask (one per wall face, roof or door): how they are stored in the PNG, split, and snapped to a corner |
 | `shared/looks.ts` | what a photo wears: a finish per zone, and `own` for the buildings that differ from it |
@@ -75,7 +76,7 @@ anything on the machine.
 | `shared/variants.ts` | whole-house projects |
 | `shared/catalog.ts` | the catalog; its samples are in `web/public/catalogue/` |
 | `shared/maquette.ts` | the format of the 3D model |
-| `web/src` | the interface; `Home.tsx` lists the projects, `Band.tsx` shows the sides of the house with one plumb line across them, `Renders.tsx` edits a photo, `Rail.tsx` lists the folders and the photos beside it, `Where.tsx` chooses one building of the photo, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Spot.tsx` circles the place to retouch, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
+| `web/src` | the interface; `Home.tsx` lists the projects, `Kept.tsx` shows their backups and the trash, `Band.tsx` shows the sides of the house with one plumb line across them, `Renders.tsx` edits a photo, `Rail.tsx` lists the folders and the photos beside it, `Where.tsx` chooses one building of the photo, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Spot.tsx` circles the place to retouch, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
 
 The interface, the comments in the code and the names stored in projects are in French.
 
