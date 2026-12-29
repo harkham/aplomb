@@ -157,7 +157,7 @@ function Pending({ assembly: a, act, path }: { assembly: Assembly; act: Act; pat
   return (
     <li className="pending-photo">
       {isBusy(a.status)
-        ? <><Working startedAt={a.startedAt} label={`Aplomb assemble ${a.photoIds.length} photos`} /><button type="button" className="quiet" onClick={() => act('DELETE', path)}>Annuler</button></>
+        ? <Working startedAt={a.startedAt} label={`Aplomb assemble ${a.photoIds.length} photos`} onStop={() => act('DELETE', path)} />
         : (
           <div className="error">
             <p>{a.error}</p>

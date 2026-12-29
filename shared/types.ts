@@ -189,6 +189,8 @@ export interface Copy {
   skipped: string[]
   /** Ce qu'on voyait avant, pour pouvoir y revenir. */
   before?: Pick<Work, 'picks' | 'tints' | 'shown'>
+  /** L'élément dont on cherche la place en ce moment, et depuis quand. */
+  looking?: { name: string; startedAt: number }
   error?: string
   startedAt?: number
 }

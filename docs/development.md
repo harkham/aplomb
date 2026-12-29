@@ -27,6 +27,7 @@ without spending your quota, point `CODEX_BIN` at a script of your own and `APLO
 | `PORT`, `HOST` | where the server listens: 4173 and 127.0.0.1 by default |
 | `APLOMB_DATA` | the data folder, `data/` by default |
 | `CODEX_BIN`, `CODEX_HOME` | the Codex command, and the folder of its sign-in |
+| `CODEX_LIMIT` | how many seconds a request may take before Aplomb gives it up: 120 by default |
 | `APLOMB_URL` | the public address, only behind a password asked for before the app |
 | `GUEST_PORT` | a port that only serves share links, without a password |
 

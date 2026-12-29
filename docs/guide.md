@@ -98,6 +98,12 @@ L'onglet « Mairie » prépare les pièces à joindre à une déclaration préal
 
 Le formulaire se remplit à part. Les dimensions des ouvertures ajoutées sont celles du projet, les autres sont estimées d'après la photo : elles se vérifient sur place. Rien de tout cela ne passe par Codex.
 
+## Arrêter, ou attendre trop longtemps
+
+Pendant qu'Aplomb travaille, « Annuler » est au milieu de la photo, sous le temps qui passe. Tout s'arrête aussitôt et la photo redevient comme avant ; une image arrêtée en route peut quand même compter dans le quota.
+
+Il arrive que Codex ne réponde jamais. Aplomb arrête donc tout seul une demande au bout de deux minutes, alors qu'une image en prend environ une, et propose de relancer. Une simple question (où est ce volet, où va cette porte) est reposée une fois au bout d'une minute. Reprendre les changements d'une autre photo enchaîne plusieurs demandes : chacune a ses deux minutes. Si l'une échoue, ce qui est déjà fait reste en place, et « Relancer » ne refait que ce qui manque.
+
 ## Consommation
 
 Un rendu, un repérage, une retouche ou un élément ajouté compte pour une image dans le quota ChatGPT, et prend environ une minute. Le modèle se choisit dans « Réglages », qui affiche aussi le quota déjà utilisé. Par défaut, l'appli prend Luna : le modèle ne fait que transmettre la demande au générateur d'images, le même pour tous. Seules les questions sur ce que montre une photo (où est ce volet, où va cette porte) passent par Terra, qui les comprend mieux.

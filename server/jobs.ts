@@ -8,7 +8,7 @@ import {
   angleOf, anglesOf, isBusy, isDated, layerOf, retouchName, rootOf, todayOf, ZONE_INFO,
   type Angle, type Assembly, type Copy, type Layer, type Material, type Picks, type Picture, type Placement, type Project, type Render, type Retouch, type Status, type Tints, type View, type Zone,
 } from '../shared/types.ts'
-import { askCodex } from './codex.ts'
+import { askCodex, NoAnswer } from './codex.ts'
 import { shrinkFor, storePicture } from './images.ts'
 import {
   closeUp, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, pansFromSegments, putBack, readPans, segmentsOf, spotAround, spotOf, writeLayer,
@@ -54,7 +54,8 @@ function start(p: Project, key: string, job: Job, work: (signal: AbortSignal, on
     save(p)
   }
   const done = work(ctrl.signal, onStart)
-    .then(() => { job.status = 'done' })
+    // Arrêté pendant la dernière étape, il a pu être relancé entre-temps.
+    .then(() => { if (!ctrl.signal.aborted) job.status = 'done' })
     .catch((e: Error) => {
       if (ctrl.signal.aborted) return
       console.error(`[${key}]`, e)
@@ -148,6 +149,14 @@ export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'ba
   )
 }
 
+/** Arrête un repérage en cours. Les zones d'avant, s'il y en avait, restent. */
+export function stopLayer(view: View, layer?: Layer) {
+  if (!layer || !isBusy(layer.status)) return
+  cancel(layer.id)
+  if (layer.file) layer.status = 'done'
+  else view.layers = view.layers.filter((x) => x !== layer)
+}
+
 /** Enregistre un calque dessiné ou corrigé à la main. */
 export async function saveLayer(p: Project, { view, base }: Angle, input: Buffer): Promise<Project> {
   const next = await writeLayer(p.id, await readPans(input, base))
@@ -196,7 +205,8 @@ async function findTarget(photo: string, request: string, signal: AbortSignal, o
       .filter((b) => b.x1 - b.x0 > 0.003 && b.y1 - b.y0 > 0.003)
     return { boxes, what: boxes.length ? choix.trim().slice(0, 400) : undefined }
   } catch (e) {
-    if (signal.aborted) throw e
+    // Si Codex se tait, l'image ne viendrait pas non plus.
+    if (signal.aborted || e instanceof NoAnswer) throw e
     // Ce n'est qu'une aide : sans elle, la retouche se fait sur la photo entière.
     console.error('[retouche] endroit non trouvé :', e)
     return { boxes: [] }
@@ -225,7 +235,7 @@ export function runRetouch(p: Project, view: View, r: Retouch): Promise<void> {
       const { prompt, images } = element
         ? await elementRequest(p, view, r, element, photo, dir)
         : { prompt: retouchPrompt(r.text, !!area, what), images: [photo, ...(near ? [await shrinkFor(near.cuts[1], path.join(dir, 'masque.png'), PHOTO_SIDE)] : [])] }
-      const { image, text } = await askCodex({ prompt, images, schema: RETOUCH_SCHEMA, signal, onStart: () => r.startedAt ?? onStart() })
+      const { image, text } = await askCodex({ prompt, images, schema: RETOUCH_SCHEMA, signal, onStart })
       const raw = needImage(image, text)
       if (near && (await isUntouched(near.cuts[0], raw, near.cuts[1]))) throw new Error(UNTOUCHED)
       const whole = near ? await putBack(source, raw, near.frame, from) : raw
@@ -363,6 +373,7 @@ export function copyChanges(p: Project, from: string, to: string) {
   const target = angleOf(p, to)
   if (!target || isBusy(target.work.copy?.status)) return
   const copy: Copy = { id: newId(), status: 'queued', from, skipped: [] }
+  const last = target.work.copy
   workOf(target.view, to).copy = copy
   start(p, copy.id, copy, async (signal, onStart) => {
     onStart()
@@ -399,10 +410,13 @@ export function copyChanges(p: Project, from: string, to: string) {
       jobs.push(runRender(p, r))
     }
     const work = workOf(here().view, to)
-    copy.before = { picks: work.picks, tints: work.tints, shown: work.shown }
+    // Relancée après un échec, la reprise doit toujours pouvoir ramener à la photo d'avant le premier essai.
+    copy.before = (last?.status === 'error' && last.before) || { picks: work.picks, tints: work.tints, shown: work.shown }
     Object.assign(work, { picks, tints, shown: base.id === to ? undefined : base.id })
     save(p)
-    await Promise.all([...jobs, copyElements(p, copy, elements, base, here, signal)])
+    // Les images en cours vont au bout même si un élément échoue : relancer ne doit pas les redemander.
+    const [failure] = await Promise.all([copyElements(p, copy, elements, base, here, signal).then(() => null, (e: Error) => e), ...jobs])
+    if (failure) throw failure
   })
 }
 
@@ -418,7 +432,12 @@ async function copyElements(p: Project, copy: Copy, elements: Retouch[], base: P
       continue
     }
     const { drawn: _, ...element } = model.element!
-    const quad = await findPlace(p, model, base, signal)
+    const quad = await findPlace(p, model, base, signal, () => {
+      copy.looking = { name: element.name, startedAt: Date.now() }
+      save(p)
+    })
+      .catch((e: Error) => { throw e instanceof NoAnswer ? new Error(`« ${element.name} » n'est pas encore posé. ${e.message}`) : e })
+      .finally(() => { delete copy.looking })
     const { view } = here()
     if (!quad) {
       copy.skipped.push(element.name)
@@ -434,13 +453,13 @@ async function copyElements(p: Project, copy: Copy, elements: Retouch[], base: P
 }
 
 /** Le même endroit de la maison, vu d'ailleurs. Rien s'il est hors de la photo. */
-async function findPlace(p: Project, { element: e, picture }: Retouch, base: Picture, signal: AbortSignal): Promise<Quad | null> {
+async function findPlace(p: Project, { element: e, picture }: Retouch, base: Picture, signal: AbortSignal, onStart: () => void): Promise<Quad | null> {
   return inTemp(async (dir) => {
     const images = [
       await shrinkFor(filePath(p.id, base.file), path.join(dir, 'photo.jpg'), LOOK_SIDE),
       await shrinkFor(await outlined(filePath(p.id, picture!.file), e!.drawn ?? e!.quad), path.join(dir, 'autre-angle.jpg'), PHOTO_SIDE),
     ]
-    const { text } = await askCodex({ prompt: placePrompt(e!), images, schema: PLACE_SCHEMA, look: true, signal, onStart() {} })
+    const { text } = await askCodex({ prompt: placePrompt(e!), images, schema: PLACE_SCHEMA, look: true, signal, onStart })
     const answer = JSON.parse(text) as { visible: boolean } & Record<(typeof CORNERS)[number], { x: number; y: number }>
     const quad = CORNERS.map((k) => ({ x: answer[k].x / 1000, y: answer[k].y / 1000 })) as Quad
     return answer.visible && isClean(quad) ? quad : null
@@ -463,11 +482,7 @@ export function undoCopy(p: Project, { view, root, base }: Angle) {
     cancel(r.id)
     view.retouches = view.retouches.filter((x) => x !== r)
   }
-  const layer = layerOf(view, todayOf(base))
-  if (!layer || !isBusy(layer.status)) return
-  cancel(layer.id)
-  if (layer.file) layer.status = 'done'
-  else view.layers = view.layers.filter((x) => x !== layer)
+  stopLayer(view, layerOf(view, todayOf(base)))
 }
 
 function readText(answer: string, key: string): string | null {
