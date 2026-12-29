@@ -5,13 +5,13 @@ import { isUnnamed } from '../shared/catalog.ts'
 import { isClean, type Box, type Quad } from '../shared/plan.ts'
 import { changesOf, sameElement, sameRender } from '../shared/same.ts'
 import {
-  angleOf, isBusy, isDated, layerOf, retouchName, rootOf, todayOf, ZONE_INFO,
+  angleOf, anglesOf, isBusy, isDated, layerOf, retouchName, rootOf, todayOf, ZONE_INFO,
   type Angle, type Assembly, type Copy, type Layer, type Material, type Picks, type Picture, type Placement, type Project, type Render, type Retouch, type Status, type Tints, type View, type Zone,
 } from '../shared/types.ts'
 import { askCodex } from './codex.ts'
 import { shrinkFor, storePicture } from './images.ts'
 import {
-  closeUp, codesFromSegments, codesFromUpload, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, putBack, segmentsOf, spotAround, spotOf, writeLayer,
+  closeUp, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, pansFromSegments, putBack, readPans, segmentsOf, spotAround, spotOf, writeLayer,
   zoneMask,
 } from './layers.ts'
 import {
@@ -113,6 +113,18 @@ function layerIn(view: View, base: Picture): Layer {
   return view.layers.at(-1)!
 }
 
+/**
+ * Une photo du même dossier dont les zones ont été corrigées à la main : ce qu'on y a laissé tel quel doit l'être aussi
+ * sur les suivantes, sans avoir à le redire. La plus récente fait foi.
+ */
+function checkedNear({ view, root }: Angle, p: Project): Angle | undefined {
+  const age = (a: Angle) => layerOf(a.view, a.base)?.checked ?? 0
+  return anglesOf(p, view).filter((a) => a.root !== root && age(a) && layerOf(a.view, a.base)?.file).sort((a, b) => age(b) - age(a))[0]
+}
+
+/** Repère les zones d'une photo, en suivant les choix faits à la main sur une autre du même dossier. */
+export const detectZones = (p: Project, angle: Angle) => detectLayer(p, angle, checkedNear(angle, p))
+
 /** Demande à Codex de repérer les zones d'une photo. `like` : une autre photo, dont il doit suivre les choix. */
 export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'base'>, like?: Angle): Promise<void> {
   const target = layerIn(view, base)
@@ -120,17 +132,17 @@ export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'ba
   return start(p, target.id, target, (signal, onStart) =>
     inTemp(async (dir) => {
       const images = [await shrinkFor(filePath(p.id, base.file), path.join(dir, 'photo.jpg'), PHOTO_SIDE)]
-      const model = like && layerOf(like.view, like.base)
-      const lower = !!model?.file && !!model.shares.soubassement
-      if (like && model?.file) {
-        images.push(await shrinkFor(filePath(p.id, like.base.file), path.join(dir, 'autre-angle.jpg'), PHOTO_SIDE))
-        images.push(await shrinkFor(await segmentsOf(p.id, model, like.base), path.join(dir, 'autre-angle-zones.png'), PHOTO_SIDE))
+      const layer = like && layerOf(like.view, like.base)
+      const model = layer?.file ? await segmentsOf(p.id, layer, like!.base) : undefined
+      if (model) {
+        images.push(await shrinkFor(filePath(p.id, like!.base.file), path.join(dir, 'autre-angle.jpg'), PHOTO_SIDE))
+        images.push(await shrinkFor(model.image, path.join(dir, 'autre-angle-zones.png'), PHOTO_SIDE))
       }
-      const { image, text } = await askCodex({ prompt: images.length > 1 ? segmentLikePrompt(lower) : segmentPrompt, images, schema: ASSEMBLE_SCHEMA, signal, onStart })
-      const next = await writeLayer(p.id, await codesFromSegments(needImage(image, text), base, lower), base)
+      const { image, text } = await askCodex({ prompt: model ? segmentLikePrompt(model.base) : segmentPrompt, images, schema: ASSEMBLE_SCHEMA, signal, onStart })
+      const next = await writeLayer(p.id, await pansFromSegments(needImage(image, text), base, model))
       if (signal.aborted) return dropFile(p, next.file)
       const old = target.file
-      Object.assign(target, next)
+      Object.assign(target, next, { checked: undefined })
       dropFile(p, old)
     }),
   )
@@ -138,11 +150,11 @@ export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'ba
 
 /** Enregistre un calque dessiné ou corrigé à la main. */
 export async function saveLayer(p: Project, { view, base }: Angle, input: Buffer): Promise<Project> {
-  const next = await writeLayer(p.id, await codesFromUpload(input, base), base)
+  const next = await writeLayer(p.id, await readPans(input, base))
   const layer = layerIn(view, base)
   cancel(layer.id)
   dropFile(p, layer.file)
-  Object.assign(layer, next, { status: 'done', error: undefined })
+  Object.assign(layer, next, { status: 'done', error: undefined, checked: Date.now() })
   return save(p)
 }
 
@@ -257,7 +269,7 @@ async function elementRequest(p: Project, view: View, r: Retouch, e: Placement, 
 /** `show` : poser aussitôt chaque nouvelle proposition sur sa photo. */
 export function createRenders(p: Project, wanted: { angle: Angle; material: Material; zone: Zone }[], count: number, show = true) {
   // Sans calque, le premier repérage part en même temps que le rendu : il servira au montage.
-  for (const { view, base } of new Set(wanted.map((w) => w.angle))) if (!layerOf(view, base)?.file) detectLayer(p, { view, base })
+  for (const angle of new Set(wanted.map((w) => w.angle))) if (!layerOf(angle.view, angle.base)?.file) detectZones(p, angle)
   // On fait d'abord la proposition 1 partout : on voit vite quelque chose pour chaque choix.
   for (let variant = 1; variant <= count; variant++) {
     for (const { angle: { view, root, base }, material, zone } of wanted) {

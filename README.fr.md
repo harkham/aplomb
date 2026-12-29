@@ -51,6 +51,8 @@ magasin. Seule cette partie change : partout ailleurs, votre photo reste telle q
 combine avec les autres instantanément. Le nuancier repeint un mur ou des volets tout de suite, sans toucher à votre quota
 ChatGPT.
 
+Aplomb distingue chaque mur. Touchez ceux à laisser tels quels : les autres photos du même côté suivent.
+
 Ce que vous avez fait sur une photo se reprend sur une autre photo du même côté de la maison, prise d'un autre angle.
 
 ### Comparer des projets complets, avec leur budget

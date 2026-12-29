@@ -21,14 +21,16 @@ Task: reconstruct ONE single continuous photograph of the whole facade, as if th
 - Even out exposure and remove lens flare. No visible seam, no text, no border.
 Choose the landscape format that fits the facade.`
 
-/** Repérage des zones. Les couleurs doivent rester celles de `SEGMENTS` dans layers.ts. */
+/** Repérage des zones. Les couleurs doivent rester celles de `PALETTE` dans layers.ts. */
 const SEGMENT_COLORS = `Paint every pixel with one of these flat colours, no texture, no shading, no gradient, no outline, no text:
-- pure red #FF0000: masonry walls of the building (stone, brick or render), including side wings and gables;
-- pure blue #0000FF: roof covering (slate, tiles, metal), including dormer roofs;
+- masonry walls of the property (stone, brick or render), side wings and gables included: ONE COLOUR PER WALL FACE. A wall face is one flat wall of one building. Two walls that meet at a corner, a wing and the building behind it, or two attached buildings of different height or different stonework are different faces and never share a colour. Going from left to right in the photo, the first face is pure red #FF0000, the second is pure magenta #FF00FF, the third is orange #FF8000, the fourth is pink #FF80C0, the fifth is light lilac #C8A0FF. If there are more faces, start again with red. The whole face keeps its single colour, above, below and between its openings;
+- roof covering (slate, tiles, metal), dormer roofs included: ONE COLOUR PER BUILDING, dormers like the roof that carries them. From left to right: pure blue #0000FF, then cyan #00FFFF, then violet #8000FF, then blue grey #6090C0;
 - pure green #00FF00: joinery: windows with their frames and glass, doors, shutters, roof windows;
 - pure yellow #FFFF00: ground surfaces that could be paved: driveway, courtyard, terrace, path (not grass, not planting);
 - pure black #000000: everything else: sky, dressed stone surrounds and corner stones around openings, lintels, sills, gutters and downpipes, chimneys, plants, pots, vehicles, objects, grass, neighbouring buildings and their walls.
 Plants and objects in front of a wall are black: cut them out of the wall precisely.`
+
+const SEGMENT_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, each window and door has a black band around it where the dressed stone surround is, and every chimney is black.'
 
 export const segmentPrompt = `Call the image_gen tool exactly once, as an edit of the attached photo. Then answer with the JSON {"libelle":"ok"}.
 
@@ -36,9 +38,12 @@ Pass everything below to image_gen word for word, without summarising: every col
 
 Turn the attached photo into a segmentation map of the same scene, exactly aligned with it: same framing, same aspect ratio, every outline at the same pixel position.
 ${SEGMENT_COLORS}
-Check before finishing: each window and door has a black band around it where the dressed stone surround is, and every chimney is black.`
+${SEGMENT_CHECK}`
 
-/** Le même repérage, en suivant les choix déjà faits sur une photo prise d'un autre angle : un mur laissé de côté le reste. */
+/**
+ * Le même repérage, en suivant les choix déjà faits sur une photo prise d'un autre angle. Chaque mur y garde sa couleur :
+ * c'est elle qui dira, au retour, lesquels ont été laissés tels quels.
+ */
 export const segmentLikePrompt = (base: boolean) => `Call the image_gen tool exactly once, as an edit of image 1, and give it the three images. Then answer with the JSON {"libelle":"ok"}.
 
 Pass everything below to image_gen word for word, without summarising: every colour rule matters.
@@ -48,13 +53,13 @@ Image 2: another photo of the same property, taken from another angle.
 Image 3: the segmentation map of image 2, already checked and corrected by the owner. Same framing as image 2.
 
 Turn image 1 into a segmentation map of its own scene, exactly aligned with image 1: same framing, same aspect ratio, every outline at the same pixel position as in image 1. Images 2 and 3 only tell which surfaces are concerned: never copy their framing or their outlines.
-${SEGMENT_COLORS}${base ? '\n- pure cyan #00FFFF: only the lower band of the walls that is cyan in image 3, up to the same height on the same walls.' : ''}
+${SEGMENT_COLORS}${base ? '\n- pure white #FFFFFF: only the lower band of the walls that is white in image 3, up to the same height on the same walls.' : ''}
 
-The owner's choices win over these rules. First recognise in image 1 each building, wall and roof of image 2, by its openings, its materials and its place. Then:
-- a wall, a wing or a roof that is black in image 3 was left out on purpose: the same one is entirely black in image 1 too, even if it is masonry;
-- a surface that is coloured in image 3 gets the same colour in image 1;
-- what image 2 does not show follows the general rules above.
-Check before finishing: each window and door has a black band around it where the dressed stone surround is, every chimney is black, and every wall the owner left out is black.`
+Image 3 wins over these rules, and over the left to right order. First recognise in image 1 each building, wall and roof of image 2, by its openings, its materials and its place. Then:
+- a wall face or a roof that has a colour in image 3 gets exactly that same colour in image 1, wherever it stands in image 1;
+- a wall face or a roof that image 2 does not show gets one of the wall or roof colours that image 3 does not use;
+- a surface that is black in image 3 was left out by the owner: the same one is entirely black in image 1 too.
+${SEGMENT_CHECK}`
 
 export const VARIANTS: Record<number, { title: string; prompt: string }> = {
   1: {

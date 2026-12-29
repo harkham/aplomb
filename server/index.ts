@@ -25,7 +25,7 @@ import { buildPdf, buildZip, safeName, sheetsOf, wholeOf, type Scope } from './e
 import { buildFiling, buildFilingZip, facadeOf, isPiece, straightFacade } from './filing.ts'
 import { storePicture } from './images.ts'
 import {
-  assemble, cancel, copyChanges, correctRender, createRenders, detectLayer, placeElement, retouch, runAssembly, runRender, runRetouch, saveLayer, undoCopy,
+  assemble, cancel, copyChanges, correctRender, createRenders, detectZones, placeElement, retouch, runAssembly, runRender, runRetouch, saveLayer, undoCopy,
 } from './jobs.ts'
 import { compose, writeArea } from './layers.ts'
 import { findAddress, MapError, parcelAt, rulesAt } from './maps.ts'
@@ -407,7 +407,7 @@ app.delete('/api/projects/:id/views/:vid/assemblies/:aid', (c) => {
 // Zones d'une photo
 app.post('/api/projects/:id/photos/:pid/layer/detect', (c) => {
   const p = projectOf(c)
-  detectLayer(p, photoOf(p, c))
+  detectZones(p, photoOf(p, c))
   return c.json(save(p))
 })
 app.put('/api/projects/:id/photos/:pid/layer', async (c) => {

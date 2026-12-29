@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import sharp from 'sharp'
 import { CODE_STEP, partsOf, ZONES, zoneCode, type Layer, type Look, type Picture, type Placement, type Project, type View, type Zone } from '../shared/types.ts'
+import { codeOf, fromPixels, group, label, toPixels, type Pans } from '../shared/pans.ts'
 import { around, widen, type Box, type Quad } from '../shared/plan.ts'
 import { repaintAll, tintKey } from '../shared/tint.ts'
 import { blobs } from '../shared/wall.ts'
@@ -15,43 +16,105 @@ interface Size {
   height: number
 }
 
-type Color = [code: number, r: number, g: number, b: number]
-/** Le bas de mur ne se devine pas : il se dessine, ou se reprend d'une autre photo. */
-const BASE: Color = [zoneCode('soubassement'), 0, 255, 255]
-/** Couleurs demandées à Codex pour le repérage. */
-const SEGMENTS: Color[] = [
-  [0, 0, 0, 0],
-  [zoneCode('mur'), 255, 0, 0],
-  [zoneCode('toit'), 0, 0, 255],
-  [zoneCode('menuiserie'), 0, 255, 0],
-  [zoneCode('sol'), 255, 255, 0],
+type Rgb = readonly [number, number, number]
+/**
+ * Les couleurs demandées à Codex : une par mur et une par toiture, sinon deux bâtiments qui se touchent ne feraient qu'une tache.
+ * Les prompts les nomment (`SEGMENT_COLORS`) : changer les deux ensemble. Aucune n'est la version sombre d'une autre, car
+ * c'est ce que donne un bord flou contre du noir.
+ */
+const PALETTE: { zone: Zone; rgb: Rgb }[] = [
+  { zone: 'mur', rgb: [255, 0, 0] },
+  { zone: 'mur', rgb: [255, 0, 255] },
+  { zone: 'mur', rgb: [255, 128, 0] },
+  { zone: 'mur', rgb: [255, 128, 192] },
+  { zone: 'mur', rgb: [200, 160, 255] },
+  { zone: 'toit', rgb: [0, 0, 255] },
+  { zone: 'toit', rgb: [0, 255, 255] },
+  { zone: 'toit', rgb: [128, 0, 255] },
+  { zone: 'toit', rgb: [96, 144, 192] },
+  { zone: 'menuiserie', rgb: [0, 255, 0] },
+  { zone: 'sol', rgb: [255, 255, 0] },
+  // Le bas de mur ne se devine pas : il se dessine, ou se reprend d'une autre photo.
+  { zone: 'soubassement', rgb: [255, 255, 255] },
 ]
+/** Au-delà de cet écart, la couleur n'est aucune des nôtres : c'est un bord flou, ses voisins décideront. */
+const DOUBT = 75
 
-/** Transforme l'image en aplats de couleur produite par Codex en calque propre. */
-export async function codesFromSegments(image: Buffer, { width, height }: Size, base = false): Promise<Codes> {
-  const colors = base ? [...SEGMENTS, BASE] : SEGMENTS
+/** Un mur coupé par une porte ou une plante reste un seul mur, si l'écart ne dépasse pas cette part de la largeur. */
+const REACH = 0.1
+
+/** Transforme l'image en aplats de couleur produite par Codex en pans propres. `off` : les couleurs à laisser telles quelles. */
+export async function pansFromSegments(image: Buffer, { width, height }: Size, { base = false, off = [] }: { base?: boolean; off?: number[] } = {}): Promise<Pans> {
   const { data, info } = await sharp(image).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
-  const n = info.width * info.height
-  const small = new Uint8Array(n)
+  const [w, h] = [info.width, info.height]
+  const n = w * h
+  const NONE = PALETTE.length + 1
+  const colors = PALETTE.flatMap(({ zone, rgb }, k) => (zone === 'soubassement' && !base ? [] : [[k + 1, ...rgb]]))
+  colors.push([NONE, 0, 0, 0])
+  let keys = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
-    let best = Infinity
-    for (const [code, r, g, b] of colors) {
+    let best = DOUBT ** 2
+    for (const [key, r, g, b] of colors) {
       const d = (data[i * 3] - r) ** 2 + (data[i * 3 + 1] - g) ** 2 + (data[i * 3 + 2] - b) ** 2
       if (d < best) {
         best = d
-        small[i] = code
+        keys[i] = key
       }
     }
   }
-  dropSpecks(small, info.width, info.height, Math.round(n * 0.00012))
+  keys = settle(keys, w, h, Math.round(n * 0.00012))
+  for (let i = 0; i < n; i++) if (keys[i] === NONE) keys[i] = 0
   // Déborde un peu sous les gouttières et contre les encadrements : sans cela, un filet de l'ancien mur reste visible.
-  const grown = grow(small, info.width, info.height, Math.max(1, Math.round(info.width / 480)))
-  const codes = new Uint8Array(width * height)
+  const grown = grow(keys, w, h, Math.max(1, Math.round(w / 480)))
+  const zoneOf = (key: number) => PALETTE[key - 1].zone
+  const small = group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => (zoneOf(key) === 'menuiserie' ? 0 : w * REACH), (key) => off.includes(key - 1))
+  const ids = new Uint8Array(width * height)
   for (let y = 0; y < height; y++) {
-    const row = Math.min(info.height - 1, Math.floor(((y + 0.5) * info.height) / height)) * info.width
-    for (let x = 0; x < width; x++) codes[y * width + x] = grown[row + Math.min(info.width - 1, Math.floor(((x + 0.5) * info.width) / width))]
+    const row = Math.min(h - 1, Math.floor(((y + 0.5) * h) / height)) * w
+    for (let x = 0; x < width; x++) ids[y * width + x] = small.ids[row + Math.min(w - 1, Math.floor(((x + 0.5) * w) / width))]
   }
-  return codes
+  return { ...small, width, height, ids }
+}
+
+/** Efface les miettes et les filets d'une autre couleur le long des bords : leurs voisins prennent leur place. */
+function settle(keys: Uint8Array<ArrayBuffer>, w: number, h: number, min: number): Uint8Array<ArrayBuffer> {
+  const n = keys.length
+  // Ne reste que ce qui tient dans un carré de cinq pixels d'une même couleur.
+  const across = new Uint8Array(n)
+  for (let y = 0; y < h; y++) {
+    let run = 0
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      run = x && keys[i] === keys[i - 1] ? run + 1 : 1
+      if (run >= 5) across[i - 2] = keys[i]
+    }
+  }
+  const out = new Uint8Array(n)
+  for (let x = 2; x < w - 2; x++) {
+    let run = 0
+    for (let y = 0; y < h; y++) {
+      const i = y * w + x
+      run = across[i] && y && across[i] === across[i - w] ? run + 1 : +!!across[i]
+      if (run >= 5) for (let k = i - 4 * w; k <= i; k += w) out.fill(across[i], k - 2, k + 3)
+    }
+  }
+  const { blobs, of } = label(out, { width: w, height: h })
+  const queue = new Int32Array(n)
+  let end = 0
+  for (let i = 0; i < n; i++) {
+    if (of[i] && blobs[of[i] - 1].size < min) out[i] = 0
+    if (out[i]) queue[end++] = i
+  }
+  for (let k = 0; k < end; k++) {
+    const i = queue[k]
+    const x = i % w
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (j < 0 || j >= n || out[j]) continue
+      out[j] = out[i]
+      queue[end++] = j
+    }
+  }
+  return out
 }
 
 /** Efface les miettes : les taches d'une même zone trop petites pour être un vrai morceau de mur. */
@@ -93,22 +156,35 @@ function grow(codes: Codes, w: number, h: number, steps: number): Codes {
   return cur
 }
 
-/** Calque envoyé par l'interface : une image en gris, à la taille de l'image de travail. */
-export async function codesFromUpload(input: Buffer, size: Size): Promise<Codes> {
+/** Endroit marqué dans l'interface, à la taille de l'image de travail. */
+async function codesFromUpload(input: Buffer, size: Size): Promise<Codes> {
   const { data } = await sharp(input).removeAlpha().extractChannel(0).resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer({ resolveWithObject: true })
   return Uint8Array.from(data, (v) => Math.min(ZONES.length, Math.round(v / CODE_STEP)))
 }
 
-export async function writeLayer(projectId: string, codes: Codes, size: Size): Promise<Pick<Layer, 'file' | 'shares'>> {
-  const count = new Array<number>(ZONES.length + 1).fill(0)
-  for (const c of codes) count[c]++
+export async function writeLayer(projectId: string, pans: Pans): Promise<Pick<Layer, 'file' | 'shares' | 'left'>> {
+  const count = new Array<number>(256).fill(0)
+  for (const id of pans.ids) count[id]++
   const shares: Layer['shares'] = {}
-  for (const z of ZONES) if (count[zoneCode(z)]) shares[z] = count[zoneCode(z)] / codes.length
+  for (const z of ZONES) {
+    const sum = count.reduce((s, n, id) => (id && codeOf(pans, id) === zoneCode(z) ? s + n : s), 0)
+    if (sum) shares[z] = sum / pans.ids.length
+  }
+  const left = ZONES.filter((z) => !shares[z] && count.some((n, id) => n && id && pans.zones[id] === zoneCode(z)))
   const file = `${newId()}-calque.png`
-  await sharp(codes.map((c) => c * CODE_STEP), { raw: { ...size, channels: 1 } }).png().toFile(filePath(projectId, file))
-  return { file, shares }
+  await sharp(toPixels(pans), { raw: { width: pans.width, height: pans.height, channels: 3 } }).png().toFile(filePath(projectId, file))
+  return { file, shares, left: left.length ? left : undefined }
 }
 
+/** Un calque et ses pans, depuis un fichier ou tel que l'interface l'envoie. */
+export async function readPans(input: string | Buffer, { width, height }: Size): Promise<Pans> {
+  const { data, info } = await sharp(input).removeAlpha().resize(width, height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer({ resolveWithObject: true })
+  const pans = fromPixels(data, info.channels, { width, height })
+  for (let id = 0; id < 256; id++) if (pans.zones[id] > ZONES.length) throw new Error('Zones illisibles.')
+  return pans
+}
+
+/** Seulement les zones à changer : c'est tout ce qu'il faut pour poser un matériau ou mesurer. */
 export async function readCodes(projectId: string, file: string, size: Size): Promise<Codes> {
   const data = await sharp(filePath(projectId, file)).extractChannel(0).resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer()
   return data.map((v) => Math.round(v / CODE_STEP))
@@ -121,13 +197,32 @@ export async function zoneMask(projectId: string, layer: Layer, zone: Zone, base
   return sharp(codes.map((c) => (c === code ? 255 : 0)), { raw: { width: base.width, height: base.height, channels: 1 } }).png().toBuffer()
 }
 
-/** Le calque en aplats de couleur, comme Codex les dessine : un modèle à suivre pour une photo prise d'un autre angle. */
-export async function segmentsOf(projectId: string, layer: Layer, { width, height }: Picture): Promise<Buffer> {
-  const codes = await readCodes(projectId, layer.file!, { width, height })
-  const data = Buffer.alloc(codes.length * 3)
-  const colors = new Map([...SEGMENTS, BASE].map(([code, ...rgb]) => [code, rgb]))
-  codes.forEach((c, i) => data.set(colors.get(c)!, i * 3))
-  return sharp(data, { raw: { width, height, channels: 3 } }).png().toBuffer()
+/**
+ * Le calque en aplats de couleur, comme Codex les dessine : un modèle à suivre pour une photo prise d'un autre angle.
+ * `off` : les couleurs des murs et des toits laissés tels quels, à retrouver et à laisser aussi sur l'autre photo.
+ */
+export async function segmentsOf(projectId: string, layer: Layer, { width, height }: Picture): Promise<{ image: Buffer; base: boolean; off: number[] }> {
+  const pans = await readPans(filePath(projectId, layer.file!), { width, height })
+  const size = new Uint32Array(256)
+  for (const id of pans.ids) size[id]++
+  const order = Array.from({ length: 255 }, (_, k) => k + 1).filter((id) => size[id]).sort((a, b) => size[b] - size[a])
+  const free = new Map(ZONES.map((z) => [z, PALETTE.flatMap((c, k) => (c.zone === z ? [k] : []))]))
+  const colors = new Map<number, Rgb>([[0, [0, 0, 0]]])
+  const last = new Map<string, number>()
+  const off: number[] = []
+  for (const id of order) {
+    const zone = ZONES[pans.zones[id] - 1]
+    const left = pans.off[id] === 1
+    const own = zone === 'mur' || zone === 'toit'
+    // Une porte ou un sol laissé tel quel n'a pas de couleur à lui : il est en noir, comme tout ce qui ne change pas.
+    const color = own ? (free.get(zone)!.shift() ?? last.get(`${zone} ${left}`)) : left ? undefined : free.get(zone)![0]
+    if (color !== undefined && own && !last.has(`${zone} ${left}`)) last.set(`${zone} ${left}`, color)
+    if (color !== undefined && left) off.push(color)
+    colors.set(id, color === undefined ? [0, 0, 0] : PALETTE[color].rgb)
+  }
+  const data = Buffer.alloc(pans.ids.length * 3)
+  pans.ids.forEach((id, i) => data.set(colors.get(id)!, i * 3))
+  return { image: await sharp(data, { raw: { width, height, channels: 3 } }).png().toBuffer(), base: !!layer.shares.soubassement, off }
 }
 
 /** Masque dessiné à la main (« corriger seulement ici »), enregistré tel quel. */
@@ -303,8 +398,8 @@ function spread(from: Uint8Array, open: Uint8Array, w: number, h: number): Uint8
 export async function layerAround(projectId: string, from: Layer, picture: Picture, element: Placement, drawn: Pick<Placement, 'quad' | 'w' | 'h'>): Promise<Layer> {
   // Sans encadrement, le bord se repère moins bien, et une fenêtre de toit penche avec la pente : on prend large.
   const holes = element.surround ? [widen(drawn.quad, drawn.w, drawn.h, SURROUND)] : [drawn, element].map((e) => widen(e.quad, e.w, e.h, 0.12))
-  const [codes, ...masks] = await Promise.all([readCodes(projectId, from.file!, picture), ...holes.map((q) => inside(q, picture))])
-  const next = await writeLayer(projectId, codes.map((c, i) => (masks.some((m) => m[i]) ? 0 : c)), picture)
+  const [pans, ...masks] = await Promise.all([readPans(filePath(projectId, from.file!), picture), ...holes.map((q) => inside(q, picture))])
+  const next = await writeLayer(projectId, { ...pans, ids: pans.ids.map((id, i) => (masks.some((m) => m[i]) ? 0 : id)) })
   return { ...from, ...next, id: newId(), pictureId: picture.id, status: 'done', error: undefined }
 }
 
@@ -316,8 +411,8 @@ export async function layerWithout(projectId: string, from: Layer, before: strin
   const { width, height } = picture
   const small = { width: 500, height: Math.max(1, Math.round((500 * height) / width)) }
   const soft = (file: string) => sharp(file).resize(small.width, small.height, { fit: 'fill' }).removeAlpha().toColourspace('srgb').blur(1).raw().toBuffer()
-  const [a, b, codes, fewer] = await Promise.all([
-    soft(before), soft(filePath(projectId, picture.file)), readCodes(projectId, from.file!, picture), readCodes(projectId, from.file!, small),
+  const [a, b, pans, fewer] = await Promise.all([
+    soft(before), soft(filePath(projectId, picture.file)), readPans(filePath(projectId, from.file!), picture), readCodes(projectId, from.file!, small),
   ])
   const changed: Codes = Uint8Array.from({ length: small.width * small.height }, (_, i) => Number([0, 1, 2].some((c) => Math.abs(a[i * 3 + c] - b[i * 3 + c]) > 12)))
   const joinery = zoneCode('menuiserie')
@@ -339,17 +434,18 @@ export async function layerWithout(projectId: string, from: Layer, before: strin
     dropSpecks(open, small.width, small.height, Math.max(0, ...blobs({ ...small, codes: open }, 1).map((x) => x.size)))
   }
   const inHole = (x: number, y: number) => open[Math.min(small.height - 1, Math.floor((y * small.height) / height)) * small.width + Math.min(small.width - 1, Math.floor((x * small.width) / width))]
-  const next = Uint8Array.from(codes)
+  const { ids } = pans
+  const next = ids.slice()
   const look = Math.round(width / 100)
   for (let y = 0; y < height; y++) {
-    /** La zone la plus présente juste à côté du trou. Une fenêtre voisine ne s'étend pas. */
+    /** Le pan le plus présent juste à côté du trou. Une fenêtre voisine ne s'étend pas. */
     const beside = (x: number, step: number) => {
       const votes = new Map<number, number>()
       for (let k = 0; k < look; k++) {
         const at = x + k * step
         if (at < 0 || at >= width) break
-        const code = codes[y * width + at]
-        if (code !== joinery) votes.set(code, (votes.get(code) ?? 0) + 1)
+        const id = ids[y * width + at]
+        if (pans.zones[id] !== joinery) votes.set(id, (votes.get(id) ?? 0) + 1)
       }
       return [...votes].sort((p, q) => q[1] - p[1])[0]?.[0]
     }
@@ -359,14 +455,14 @@ export async function layerWithout(projectId: string, from: Layer, before: strin
       while (end < width && inHole(end, y)) end++
       const [left, right] = [beside(x - 1, -1), beside(end, 1)]
       for (let i = x; i < end; i++) {
-        const code = codes[y * width + i]
-        if (code && (code !== joinery || !gone.length)) continue
-        next[y * width + i] = (i - x < end - i ? (left ?? right) : (right ?? left)) ?? code
+        const id = ids[y * width + i]
+        if (id && (pans.zones[id] !== joinery || !gone.length)) continue
+        next[y * width + i] = (i - x < end - i ? (left ?? right) : (right ?? left)) ?? id
       }
       x = end
     }
   }
-  return { ...from, ...(await writeLayer(projectId, next, picture)), id: newId(), pictureId: picture.id, status: 'done', error: undefined }
+  return { ...from, ...(await writeLayer(projectId, { ...pans, ids: next })), id: newId(), pictureId: picture.id, status: 'done', error: undefined }
 }
 
 const cache = new Map<string, Promise<Buffer>>()

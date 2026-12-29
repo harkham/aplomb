@@ -5,8 +5,10 @@ import { maquette } from '../examples/maison-3d.ts'
 import { CATALOG } from '../shared/catalog.ts'
 import { offset, shift } from '../shared/geo.ts'
 import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts'
+import { codeOf, copyPans, emptyPans, encircle, fromPixels, pansOfCodes, snap, split, toPixels, upright } from '../shared/pans.ts'
 import { apply, invert, isClean, plane, type Quad } from '../shared/plan.ts'
 import { totalOf, usualPrice } from '../shared/prices.ts'
+import { CODE_STEP, zoneCode } from '../shared/types.ts'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not close to ${b}`)
 
@@ -60,4 +62,65 @@ test('in 3D, a gable goes up to the ridge and a dormer above the gutter', () => 
   assert.equal(eaveOf(house, 'o'), null)
   assert.equal(top('o'), house.ridge.h)
   assert.equal(top('s'), 4.6)
+})
+
+/** Two walls side by side, meeting at x = 40, seen by the zones as a single patch. */
+const [W, H, WALL] = [120, 80, zoneCode('mur')]
+const twoWalls = () => pansOfCodes(Uint8Array.from({ length: W * H }, (_, i) => (Math.floor(i / W) >= 10 && Math.floor(i / W) < 70 ? WALL : 0)), { width: W, height: H })
+const at = (p: { ids: Uint8Array }, x: number, y: number) => p.ids[y * W + x]
+
+test('a wall splits along a line that does not reach its edges, and the smaller side is the new part', () => {
+  const p = twoWalls()
+  const wall = at(p, 5, 40)
+  const part = split(p, wall, { x: 40, y: 30 }, { x: 40, y: 50 })
+  assert.ok(part && part !== wall)
+  assert.deepEqual([at(p, 20, 12), at(p, 20, 68), at(p, 60, 12), at(p, 60, 68)], [part, part, wall, wall])
+  assert.equal(p.ids.filter((id) => !id).length, W * 20, 'the cut leaves no hole')
+  assert.equal(split(p, wall, { x: 10, y: 2 }, { x: 60, y: 2 }), 0, 'a line outside the wall separates nothing')
+})
+
+test('a cut snaps to the corner of the wall, but not to a door frame beside it', () => {
+  // A smooth light wall, then a dark rough one. The door frame at x = 30 is sharper, and is not wall.
+  const data = new Uint8Array(W * H * 3)
+  for (let i = 0; i < W * H; i++) {
+    const x = i % W
+    data.fill(x >= 28 && x < 31 ? 255 : x < 40 ? 170 : 90 + ((i * 7919) % 50), i * 3, i * 3 + 3)
+  }
+  const [a, b] = snap({ data, channels: 3, width: W, height: H }, [{ x: 35, y: 10 }, { x: 44, y: 70 }], 14, (x) => x < 28 || x >= 31)
+  close(a.x, 40, 2)
+  close(b.x, 40, 2)
+  const p = twoWalls()
+  assert.deepEqual(upright(p, at(p, 5, 40), { x: 40, y: 33 })!.map((q) => Math.round(q.y / 10)), [1, 7], 'one touch gives a full height line')
+})
+
+test('circling a part detaches it', () => {
+  const p = twoWalls()
+  const part = encircle(p, [{ x: -5, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 80 }, { x: -5, y: 80 }])
+  assert.equal(at(p, 10, 40), part)
+  assert.notEqual(at(p, 50, 40), part)
+})
+
+test('a wall left as it is stays known after saving, and can be taken back', () => {
+  const p = copyPans(twoWalls())
+  const part = split(p, at(p, 5, 40), { x: 40, y: 12 }, { x: 40, y: 66 })
+  p.off[part] = 1
+  const rgb = toPixels(p)
+  assert.equal(rgb[(40 * W + 10) * 3], 0, 'whoever only reads the zones sees nothing to change there')
+  const again = fromPixels(rgb, 3, p)
+  assert.deepEqual(again.ids, p.ids)
+  assert.equal(codeOf(again, part), 0)
+  assert.equal(again.zones[part], WALL)
+})
+
+test('zones saved by an older version still open: each patch becomes a part, crumbs join the nearest one', () => {
+  const grey = new Uint8Array(W * H)
+  const fill = (x0: number, x1: number, y0: number, y1: number, code: number) => { for (let y = y0; y < y1; y++) grey.fill(code * CODE_STEP, y * W + x0, y * W + x1) }
+  fill(0, 40, 0, 60, WALL)
+  fill(80, 120, 0, 60, WALL)
+  fill(76, 78, 5, 7, WALL)
+  const p = fromPixels(grey, 1, { width: W, height: H })
+  assert.notEqual(at(p, 5, 5), at(p, 100, 5))
+  assert.equal(at(p, 77, 6), at(p, 100, 5))
+  assert.equal(codeOf(p, at(p, 5, 5)), WALL)
+  assert.deepEqual(fromPixels(toPixels(emptyPans(p)), 3, p).ids, new Uint8Array(W * H))
 })

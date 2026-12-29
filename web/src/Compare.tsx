@@ -82,7 +82,7 @@ export function Compare({ projectId, before, after, label, corner, children }: {
 }
 
 /** Une seule image, à regarder de près. */
-export function Still({ id, url, ratio, alt, corner, over, children }: {
+export function Still({ id, url, ratio, alt, corner, over, onTap, onHover, children }: {
   id: string
   url: string
   ratio: number
@@ -90,13 +90,23 @@ export function Still({ id, url, ratio, alt, corner, over, children }: {
   corner?: ReactNode
   /** Ce qui suit l'image quand on l'agrandit. */
   over?: ReactNode
+  /** Un simple toucher, sans glisser ni zoomer. */
+  onTap?: (e: PointerEvent) => void
+  onHover?: (e: PointerEvent | null) => void
   children?: ReactNode
 }) {
   const loupe = useLoupe(id)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const still = (e: PointerEvent) => !!start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) < 8
   return (
     <div
-      className={`compare idle${loupe.zoomed ? ' zoomed' : ''}`} ref={loupe.box} style={{ '--ratio': ratio } as CSSProperties}
-      onPointerDown={loupe.down} onPointerMove={(e) => loupe.move(e, true)} onPointerUp={loupe.up} onPointerCancel={loupe.up} onDoubleClick={loupe.twice}
+      className={`compare idle${loupe.zoomed ? ' zoomed' : ''}${onTap ? ' touchable' : ''}`} ref={loupe.box} style={{ '--ratio': ratio } as CSSProperties}
+      onPointerDown={(e) => { loupe.down(e); start.current = e.isPrimary ? { x: e.clientX, y: e.clientY } : null }}
+      onPointerMove={(e) => { loupe.move(e, true); if (e.pointerType === 'mouse' && !e.buttons) onHover?.(e) }}
+      onPointerUp={(e) => { loupe.up(e); if (onTap && still(e)) onTap(e) }}
+      onPointerCancel={loupe.up} onPointerLeave={() => onHover?.(null)}
+      // Deux touchers rapides choisissent deux parties de suite : ils ne zooment pas.
+      onDoubleClick={onTap ? undefined : loupe.twice}
     >
       <div className="scene"><div className="lens" style={loupe.style}><img src={url} alt={alt} draggable={false} />{over}</div></div>
       {children}

@@ -138,8 +138,12 @@ export interface Layer {
   file?: string
   /** Part de l'image couverte par chaque zone, de 0 à 1. */
   shares: Partial<Record<Zone, number>>
+  /** Zones visibles sur la photo, mais entièrement laissées telles quelles : rien à voir avec une zone absente. */
+  left?: Zone[]
   scale?: Scale
   auto?: AutoSize
+  /** Quand les zones ont été corrigées à la main : les autres photos du dossier suivront ces choix. */
+  checked?: number
   error?: string
   startedAt?: number
 }

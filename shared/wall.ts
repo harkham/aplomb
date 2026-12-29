@@ -293,8 +293,10 @@ const PITCH = 45
 /**
  * La surface de chaque zone, en m². L'échelle change d'un bout à l'autre d'une photo prise de biais : chaque pixel
  * compte pour ce qu'il couvre du mur. Loin du mur de référence, la perspective n'y est plus la même : on borne.
+ * `counted` : les zones à compter, si elles ne sont qu'une partie de `m`. La forme de la maison ne dépend pas des murs qu'on
+ * a choisis : sans cela, retirer un mur pouvait augmenter la surface.
  */
-export function areasOf(m: Codes, ref: Reference): Partial<Record<Zone, number>> {
+export function areasOf(m: Codes, ref: Reference, counted = m.codes): Partial<Record<Zone, number>> {
   const inv = invert(wallMatrix(wallOf(m, ref), m.width, m.height))
   // Pour une homographie, la surface couverte par un pixel vaut |dét| / n³.
   const [a, b, c, d, e, f, g, h, i] = inv
@@ -308,7 +310,7 @@ export function areasOf(m: Codes, ref: Reference): Partial<Record<Zone, number>>
   const sums = new Float64Array(ZONES.length + 1)
   for (let y = 0; y < m.height; y++) {
     for (let x = 0; x < m.width; x++) {
-      const code = m.codes[y * m.width + x]
+      const code = counted[y * m.width + x]
       if (code) sums[code] += Math.min(3 * usual, Math.max(usual / 3, cell(x + 0.5, y + 0.5)))
     }
   }

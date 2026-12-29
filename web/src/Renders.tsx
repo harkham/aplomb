@@ -8,7 +8,7 @@ import { AskChange, RETOUCH } from './AskChange.tsx'
 import { montage, src, useCodex, useUpload, type Act } from './api.ts'
 import { Catalogue } from './Catalogue.tsx'
 import { Compare, Still } from './Compare.tsx'
-import { DetectCard, LayerEditor, Legend, Tint as Zones } from './Layer.tsx'
+import { DetectCard, LayerEditor, ZoneMap } from './Layer.tsx'
 import { colorAt, LiveTint, type Source } from './live.tsx'
 import { FullButton, useFull } from './loupe.tsx'
 import { Nuancier } from './Nuancier.tsx'
@@ -67,8 +67,8 @@ function useDraft(act: Act) {
 
 export function Renders({ project: p, root, act }: { project: Project; root?: string; act: Act }) {
   const [zone, setZone] = useState<Tab>('mur')
-  const [mode, setMode] = useState<'slide' | 'grid'>('slide')
-  const [editing, setEditing] = useState<Tool | true | null>(null)
+  const [mode, setMode] = useState<'slide' | 'grid' | 'zones'>('slide')
+  const [editing, setEditing] = useState<Tool | null>(null)
   const [giving, setGiving] = useState(false)
   const [draft, setDraft] = useDraft(act)
   /** « Repeindre plutôt une autre couleur » : on attend un clic sur la photo, puis une teinte. */
@@ -92,6 +92,9 @@ export function Renders({ project: p, root, act }: { project: Project; root?: st
   const whole = root === WHOLE
   const siblings = anglesOf(p, view)
   const path = `/photos/${angle.root}`
+  const layer = layerOf(view, angle.base)
+  /** Les zones se montrent dès qu'elles existent, sauf pendant qu'Aplomb les refait ou reprend une autre photo. */
+  const mapped = !!layer?.file && !isBusy(layer.status) && !isBusy(work.copy?.status)
   const live = draft?.root === angle.root
   const look: Look = live ? { picks: work.picks, tints: draft.tints } : work
   const pick = (picks: Picks) => { setMode('slide'); return act('PATCH', path, { picks }) }
@@ -123,24 +126,34 @@ export function Renders({ project: p, root, act }: { project: Project; root?: st
           <div className="segmented" role="group" aria-label="Affichage">
             <button type="button" aria-pressed={mode === 'slide'} onClick={() => setMode('slide')}>Avant / après</button>
             <button type="button" aria-pressed={mode === 'grid'} onClick={() => setMode('grid')}>Côte à côte</button>
+            {layer?.file && <button type="button" aria-pressed={mode === 'zones'} onClick={() => setMode('zones')}>Zones</button>}
           </div>
         </div>
         {mode === 'grid'
           ? <Grid project={p} angle={angle} zone={zone} onPick={pick} onShow={showScene} onBase={(shown) => { setMode('slide'); act('PATCH', path, { shown }) }} />
-          : <Stage key={angle.root} project={p} angle={angle} zone={zone} look={look} live={live} act={act} onGive={all.length > 1 ? () => setGiving(true) : undefined}
+          : mode === 'zones' && mapped
+          ? <ZoneFrame key={angle.root} project={p} angle={angle} act={act} onEdit={setEditing} onDone={() => setMode('slide')} />
+          : <Stage key={angle.root} project={p} angle={angle} zone={zone} look={look} live={live} act={act} onZones={() => setMode('zones')} onGive={all.length > 1 ? () => setGiving(true) : undefined}
               onColor={picking && zone !== 'element' ? (color) => { setPicking(false); setFrom(color); if (look.tints?.[zone]) paint(zone, { ...look.tints[zone], from: color }) } : undefined} />}
         <Scenes project={p} angle={angle} act={act} onShow={showScene} />
       </section>
 
       <Panel key={angle.root} project={p} angle={angle} zone={zone} onZone={go} onPick={pick} onEdit={setEditing} act={act}
+        onZones={() => { setMode('zones'); document.querySelector('.stage')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }} onCreate={() => setMode('slide')}
         nuancier={zone !== 'element' && (
           <NuancierBox project={p} angle={angle} zone={zone} look={look} from={from} picking={picking} onPick={(on) => { setMode('slide'); setPicking(on) }} onTint={(t) => { if (!t) setFrom(undefined); paint(zone, t) }} />
         )} />
       </>)}
-      {editing && <LayerEditor project={p} angle={angle} act={act} tool={editing === true ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <LayerEditor project={p} angle={angle} act={act} tool={editing} onClose={() => setEditing(null)} />}
       {giving && <GiveSame project={p} from={angle} act={act} onClose={() => setGiving(false)} />}
     </div>
   )
+}
+
+/** Les zones, dans le même cadre que la photo : elles s'agrandissent comme elle. */
+function ZoneFrame(props: Omit<Parameters<typeof ZoneMap>[0], 'corner'>) {
+  const { frame, full, toggle } = useFull()
+  return <div className={`frame${full ? ' full' : ''}`} ref={frame}><ZoneMap {...props} corner={<FullButton full={full} toggle={toggle} />} /></div>
 }
 
 /** Les dossiers, et les photos de celui qui est ouvert. */
@@ -225,7 +238,7 @@ function NuancierBox({ project: p, angle, zone, look, from, picking, onPick, onT
   )
 }
 
-function Stage({ project: p, angle, zone, look, live, act, onGive, onColor }: {
+function Stage({ project: p, angle, zone, look, live, act, onZones, onGive, onColor }: {
   project: Project
   angle: Angle
   zone: Tab
@@ -233,6 +246,8 @@ function Stage({ project: p, angle, zone, look, live, act, onGive, onColor }: {
   /** Une teinte est en cours de choix : l'image se repeint dans le navigateur. */
   live: boolean
   act: Act
+  /** Montrer les zones, pour les vérifier ou les changer. */
+  onZones: () => void
   /** Reprendre ces changements sur d'autres photos. */
   onGive?: () => void
   /** On attend que l'utilisateur touche une couleur sur la photo. */
@@ -288,19 +303,15 @@ function Stage({ project: p, angle, zone, look, live, act, onGive, onColor }: {
     else setMissed(true)
   }
 
-  /** Voir où sont les murs, le toit, les ouvertures et le sol. */
-  const [zones, setZones] = useState(false)
   const worked = useRef('')
   const doing = copying ? 'reprise' : waiting ? 'rendu' : retouching ? 'retouche' : detecting ? 'zones' : ''
   useEffect(() => {
     // Les zones viennent d'être trouvées : on les montre, pour vérifier.
-    if (worked.current === 'zones' && !doing && layer?.file) setZones(true)
+    if (worked.current === 'zones' && !doing && layer?.file && layer.status === 'done') onZones()
     // Sur un téléphone, la photo est loin au-dessus du bouton qu'on vient de toucher.
     if (!worked.current && (doing === 'reprise' || doing === 'zones')) frame.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     worked.current = doing
   }, [doing])
-  useEffect(() => { if (changed) setZones(false) }, [changed])
-  const overlay = zones && layer?.file ? <Zones projectId={p.id} layer={layer} pic={base} /> : null
 
   const step = copying ? copyStep(p, angle)
     : waiting ? { startedAt: waiting.startedAt, label: waiting.correction ? 'Aplomb corrige le rendu' : `Aplomb refait ${ZONE_INFO[waiting.zone].the}` }
@@ -319,7 +330,7 @@ function Stage({ project: p, angle, zone, look, live, act, onGive, onColor }: {
             </div>
           )
           : changed && !doing
-          ? <Compare projectId={p.id} before={todayOf(base)} after={url} label={label} corner={expand}>{live && source && <LiveTint source={source} tints={lookOf(used).tints} />}{overlay}</Compare>
+          ? <Compare projectId={p.id} before={todayOf(base)} after={url} label={label} corner={expand}>{live && source && <LiveTint source={source} tints={lookOf(used).tints} />}</Compare>
           : doing
           ? (
             <div className="compare idle" style={{ '--ratio': base.width / base.height } as CSSProperties}>
@@ -331,15 +342,9 @@ function Stage({ project: p, angle, zone, look, live, act, onGive, onColor }: {
               {expand}
             </div>
           )
-          : <Still id={base.id} url={src(p.id, base, 'full')} ratio={base.width / base.height} alt="La photo d'aujourd'hui" corner={expand} over={overlay}><span className="tag left">Aujourd'hui</span></Still>}
+          : <Still id={base.id} url={src(p.id, base, 'full')} ratio={base.width / base.height} alt="La photo d'aujourd'hui" corner={expand}><span className="tag left">Aujourd'hui</span></Still>}
       </div>
 
-      {zones && layer?.file && !doing && (
-        <div className="caption edited">
-          <Legend layer={layer} pic={base} />
-          <button type="button" className="quiet" onClick={() => setZones(false)}>Cacher les zones</button>
-        </div>
-      )}
       <CopyNote project={p} angle={angle} act={act} />
       {failed.map((r) => (
         <div className="error" key={r.id}>
@@ -389,11 +394,10 @@ function Stage({ project: p, angle, zone, look, live, act, onGive, onColor }: {
           {current?.render && zone !== 'element' && <button type="button" aria-expanded={asking === 'corriger'} onClick={() => setAsking(asking === 'corriger' ? null : 'corriger')}>Corriger {ZONE_INFO[zone].the}</button>}
           {!copying && <button type="button" aria-expanded={asking === 'retoucher'} onClick={() => setAsking(asking === 'retoucher' ? null : 'retoucher')}>Retoucher la photo</button>}
         </div>
-        {(changed || layer?.file) && !doing && (
+        {changed && !doing && (
           <div className="row links">
-            {layer?.file && !zones && <button type="button" className="quiet" onClick={() => setZones(true)}>Voir les zones</button>}
-            {changed && <a download href={`${url}&nom=${encodeURIComponent(`${view.name}, ${names.join(' + ')}`)}`}>Télécharger l'image</a>}
-            {changed && <a download href={`/api/projects/${p.id}/export/pdf?photo=${root}`}>Planche PDF</a>}
+            <a download href={`${url}&nom=${encodeURIComponent(`${view.name}, ${names.join(' + ')}`)}`}>Télécharger l'image</a>
+            <a download href={`/api/projects/${p.id}/export/pdf?photo=${root}`}>Planche PDF</a>
           </div>
         )}
       </div>
@@ -446,13 +450,15 @@ function Scenes({ project: p, angle: { view }, act, onShow }: { project: Project
   )
 }
 
-function Panel({ project: p, angle, zone, onZone, onPick, onEdit, act, nuancier }: {
+function Panel({ project: p, angle, zone, onZone, onPick, onEdit, onZones, onCreate, act, nuancier }: {
   project: Project
   angle: Angle
   zone: Tab
   onZone: (z: Tab) => void
   onPick: (picks: Picks) => Promise<Project | null>
-  onEdit: (tool: Tool | true) => void
+  onEdit: (tool: Tool) => void
+  onZones: () => void
+  onCreate: () => void
   act: Act
   nuancier: ReactNode
 }) {
@@ -472,7 +478,7 @@ function Panel({ project: p, angle, zone, onZone, onPick, onEdit, act, nuancier 
           <TakeSame project={p} to={angle} act={act} />
         </section>
       )}
-      {!copying && work.copy?.status !== 'error' && <DetectCard angle={angle} act={act} main={!offer} onDraw={() => onEdit('contour')} />}
+      {!copying && work.copy?.status !== 'error' && <DetectCard project={p} angle={angle} act={act} main={!offer} onDraw={() => onEdit('contour')} />}
       <div className="zones" role="group" aria-label="Partie de la maison">
         {[...zones, 'element' as const].map((z) => (
           <button type="button" key={z} aria-pressed={z === zone} onClick={() => onZone(z)}>
@@ -482,7 +488,7 @@ function Panel({ project: p, angle, zone, onZone, onPick, onEdit, act, nuancier 
       </div>
       {zone === 'element'
         ? <Elements project={p} angle={angle} act={act} />
-        : <Finishes key={zone} project={p} angle={angle} zone={zone} onPick={onPick} onEdit={onEdit} act={act} nuancier={nuancier} />}
+        : <Finishes key={zone} project={p} angle={angle} zone={zone} onPick={onPick} onEdit={onEdit} onZones={onZones} onCreate={onCreate} act={act} nuancier={nuancier} />}
       {!offer && !copying && near.length + far.length > 0 && <button type="button" className="quiet" onClick={() => setTaking(true)}>Reprendre les changements d'une autre photo</button>}
       <QuotaLine />
       {taking && (
@@ -599,15 +605,23 @@ function QuotaLine() {
   ) : null
 }
 
+/** Le bouton qui mène aux zones, selon ce qu'on est en train de changer. */
+const WHERE: Record<Zone, string> = {
+  mur: 'Choisir les murs à changer', soubassement: 'Choisir les bas de mur à changer', toit: 'Choisir les toits à changer', menuiserie: 'Choisir les portes et volets à changer', sol: 'Choisir le sol à changer',
+}
+
 /** Une demande qui concerne la photo, pas le matériau. */
 const PHOTO_CHANGE = /(^|[^\p{L}])(ouvr|ferm|enl[eè]v|supprim|retir|effac)/iu
 
-function Finishes({ project: p, angle, zone, onPick, onEdit, act, nuancier }: {
+function Finishes({ project: p, angle, zone, onPick, onEdit, onZones, onCreate, act, nuancier }: {
   project: Project
   angle: Angle
   zone: Zone
   onPick: (picks: Picks) => Promise<Project | null>
-  onEdit: (tool: Tool | true) => void
+  onEdit: (tool: Tool) => void
+  onZones: () => void
+  /** Une image vient d'être demandée : on montre la photo, avec son avancement. */
+  onCreate: () => void
   act: Act
   nuancier: ReactNode
 }) {
@@ -638,12 +652,23 @@ function Finishes({ project: p, angle, zone, onPick, onEdit, act, nuancier }: {
     const best = mine.find((r) => r.status === 'done' && !isDated(m, r)) ?? mine[0]
     if (best && current?.materialId !== m.id) put(best.id)
   }
-  const create = (m: Material) => act('POST', '/renders', { wanted: [{ photoId: root, materialId: m.id, zone }], count })
+  const create = (m: Material) => { onCreate(); act('POST', '/renders', { wanted: [{ photoId: root, materialId: m.id, zone }], count }) }
 
   return (
     <>
+      {layer?.file && !absent && (
+        <section className="layer-box">
+          {zone !== 'sol' && !!m2 && <p>{part?.name.startsWith('Peinture') ? 'À peindre' : name} : environ {roundArea(m2)} m²{cost && <>, {costText(cost)}</>}</p>}
+          <button type="button" onClick={onZones}><i className="swatch" style={{ background: ZONE_INFO[zone].color }} />{WHERE[zone]}</button>
+          {zone !== 'sol' && (!m2
+            ? <button type="button" className="quiet" onClick={() => onEdit('mesure')}>Estimer les m²</button>
+            : layer.auto?.guess && !layer.scale && <p className="hint">Surface estimée d'après une porte, supposée haute de 2,05 m. <button type="button" className="quiet" onClick={() => onEdit('mesure')}>Donner une vraie mesure</button></p>)}
+        </section>
+      )}
       {absent ? (
-        <div className="notice"><p>Aplomb n'a pas trouvé {the} sur cette photo.</p><button type="button" onClick={() => onEdit('contour')}>Dessiner cette zone</button></div>
+        layer.left?.includes(zone)
+          ? <div className="notice"><p>Sur cette photo, vous gardez {the} d'aujourd'hui.</p><button type="button" onClick={onZones}>{WHERE[zone]}</button></div>
+          : <div className="notice"><p>Aplomb n'a pas trouvé {the} sur cette photo.</p><button type="button" onClick={() => onEdit('contour')}>Dessiner cette zone</button></div>
       ) : (
         <>
           <ul className="choices">
@@ -684,20 +709,6 @@ function Finishes({ project: p, angle, zone, onPick, onEdit, act, nuancier }: {
         </>
       )}
       {!absent && nuancier}
-
-      {layer?.file && (
-        <section className="layer-box">
-          <h2>Zones et surfaces</h2>
-          <Legend layer={layer} pic={base} />
-          <div className="row"><button type="button" onClick={() => onEdit(true)}>Corriger les zones</button></div>
-          {zone !== 'sol' && !absent && (m2
-            ? <p>{part?.name.startsWith('Peinture') ? 'À peindre' : name} : environ {roundArea(m2)} m²{cost && <>, {costText(cost)}</>}</p>
-            : <button type="button" className="quiet" onClick={() => onEdit('mesure')}>Estimer les m²</button>)}
-          {!!m2 && layer.auto?.guess && !layer.scale && (
-            <p className="hint">Surface estimée d'après une porte, supposée haute de 2,05 m. <button type="button" className="quiet" onClick={() => onEdit('mesure')}>Donner une vraie mesure</button></p>
-          )}
-        </section>
-      )}
 
       {adding && <Catalogue project={p} surface={surfaceOf(zone)} act={act} onAdded={(m) => setOpenId(m.id)} onClose={() => setAdding(false)} />}
     </>

@@ -213,7 +213,7 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .section-head > p { max-width: 68ch; }
 .material { display: grid; gap: 28px; padding: 24px; margin-bottom: 24px; background: var(--papier); border-radius: 6px; }
 .material-text { display: grid; align-content: start; gap: 12px; }
-.tint { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; pointer-events: none; border-radius: 3px; }
+.tint { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .6; pointer-events: none; border-radius: 3px; }
 .quota-line .quiet, .panel > .hint .quiet { display: inline; min-height: 0; padding: 0; font-size: inherit; color: var(--volet); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; }
 .legend li { display: flex; align-items: center; }
@@ -271,6 +271,7 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .segmented button[aria-pressed='true'] { background: var(--ardoise); color: #fff; }
 .segmented :focus-visible { outline-offset: -4px; }
 .stage .segmented { border-color: #8497a2; }
+.stage-head .segmented button { flex: 1 1 auto; padding-inline: 14px; }
 .stage .segmented button + button { border-color: #8497a2; }
 .stage .segmented button[aria-pressed='true'] { background: #fff; color: var(--ardoise); }
 
@@ -288,6 +289,19 @@ progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-col
 .compare.picking { cursor: crosshair; }
 .compare .before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--x)) 0 0); }
 .compare.idle { cursor: default; margin-bottom: 20px; }
+.compare.touchable:not(.zoomed) { cursor: pointer; }
+/* Les zones : toucher une partie de la photo, puis dire ce qu'elle devient. */
+.pan-bar { display: grid; gap: 16px; width: 100%; }
+.pan-choice { display: grid; gap: 12px; scroll-margin-block: 14px; }
+.pan-bar strong { display: block; font: 600 18px/1.3 var(--titre); }
+.pan-choice > p { max-width: 70ch; }
+.pan-bar .paints { display: flex; flex-wrap: wrap; gap: 6px; }
+.pan-bar .paints button { padding-inline: 12px; border-color: #8497a2; }
+.pan-bar .paints .swatch { width: 16px; height: 14px; margin: 0 11px 0 3px; }
+.frame:has(.pan-bar) { --haut: calc(100vh - 470px); }
+.pan-bar .paints [aria-pressed='true'] { border-color: #fff; color: var(--ardoise); }
+.frame.full .pan-bar { max-width: 1100px; }
+.frame.full:has(.pan-bar) { --haut: calc(100dvh - 330px); align-content: start; padding-top: 14px; overflow-y: auto; }
 /* Agrandie, l'image se fait glisser, et le fil s'attrape à part. */
 .compare.zoomed { cursor: grab; touch-action: none; }
 .compare.zoomed:active { cursor: grabbing; }
@@ -399,7 +413,7 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .create { justify-content: space-between; }
 .create .primary, .create > button { flex: 1; }
 .panel > .quiet { justify-self: start; text-align: left; }
-.layer-box { display: grid; gap: 12px; margin-top: 12px; padding-top: 18px; border-top: 1px solid var(--trait); }
+.layer-box { display: grid; justify-items: start; gap: 10px; margin-bottom: 4px; }
 .layer-box .quiet { justify-self: start; min-height: 32px; }
 .high { color: var(--rouge); }
 
@@ -514,7 +528,7 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .guides .dot { fill: #fff; stroke: var(--ardoise); stroke-width: 2; }
 .guides .first { fill: var(--lichen); }
 .guides .ruler { stroke: var(--lichen); stroke-width: 4; }
-.guides .cut { stroke: #fff; stroke-width: 3; stroke-dasharray: 8 5; filter: drop-shadow(0 0 1px #000); }
+.guides .cut { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 8 5; filter: drop-shadow(0 0 1px #000); }
 .guides .brush { fill: rgb(255 255 255 / .12); stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000); }
 .port-note { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(32 44 53 / .6); color: #fff; }
 .zoom { position: absolute; bottom: 14px; left: 14px; display: flex; gap: 6px; cursor: default; }
@@ -726,6 +740,7 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .thumbs.pick .leave-out[aria-pressed] { aspect-ratio: auto; min-height: 48px; }
   .more { display: none; }
   .frame.full { padding-inline: 0; }
+  .frame.full .pan-bar { padding: 0 16px 16px; }
   .compare .expand span { display: none; }
   .painter[open] { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
   .painter > header { padding: 8px 16px; }
