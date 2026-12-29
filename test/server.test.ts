@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import sharp from 'sharp'
+import { describe, outdated } from '../shared/filing.ts'
 import { montage } from '../shared/montage.ts'
 import { codeOf, emptyPans, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
 import { isSame } from '../shared/same.ts'
@@ -340,7 +341,7 @@ const twoRoofs = async (left: number, right: number, cut = 450) => {
 }
 const answer = (more: object) => fs.writeFileSync(path.join(data, 'answer'), JSON.stringify(more))
 
-test('two buildings carry different roofs, on the photo and on the next one', async () => {
+test('two buildings carry different roofs, on the photo, in the town hall file and on the next photo', async () => {
   // What Codex draws: green everywhere.
   await sharp({ create: { width: 900, height: 600, channels: 3, background: '#0a0' } }).png().toFile(path.join(data, 'map.png'))
   const { id } = await call('POST', '/projects', { name: 'Farm' })
@@ -369,7 +370,16 @@ test('two buildings carry different roofs, on the photo and on the next one', as
   const strongest = (x: number, y: number) => { const c = colour(x, y); return c.indexOf(Math.max(...c)) }
   assert.deepEqual([strongest(200, 180), strongest(700, 180), strongest(450, 400)], [1, 2, 0], 'green on the left, blue on the right, the wall as it was')
 
+  // Kept, then changed: the town hall file still shows the version that was kept, and says so.
+  p = await call('POST', `/projects/${id}/scenes`, { photoId: a })
+  assert.match(describe(p), /toiture, à gauche : slate ; toiture, à droite : /)
+  assert.deepEqual(outdated(p), [])
   p = await call('PATCH', `/projects/${id}/photos/${a}`, { own: { ...work().own, 2: { zone: 'toit', tint: { to: '#e3b23c', name: 'Yellow' } } } })
+  assert.deepEqual(outdated(p).map((x) => [x.missing.length, x.gone.length]), [[1, 1]])
+  p = await call('POST', `/projects/${id}/scenes`, { photoId: a, declare: true })
+  assert.deepEqual([outdated(p), p.scenes.length, Object.values(p.filing!.scenes)], [[], 2, [p.scenes[1].id]])
+  await call('POST', `/projects/${id}/scenes`, { photoId: a, declare: true })
+  assert.equal((await call('GET', `/projects/${id}`)).scenes.length, 2, 'the same version is not kept twice')
 
   // The other photo is taken from behind: the first roof is now on the right.
   await call('PUT', `/projects/${id}/photos/${b}/layer`, await twoRoofs(1, 2))

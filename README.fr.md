@@ -83,8 +83,8 @@ dans un fichier, et [un exemple](examples/maison-3d.ts) est fourni.
 ![La page Mairie : les pièces à joindre, celles qui sont prêtes et celles à compléter.](docs/town-hall.jpg)
 
 Changer une façade demande en général une déclaration préalable. Aplomb prépare les pièces à joindre : plan de situation,
-façades à l'échelle avant et après, insertion du projet, photos et notice des matériaux. Il dit lesquelles sont utiles et ce
-qu'il manque.
+façades à l'échelle avant et après, insertion du projet, photos et notice des matériaux. Il dit lesquelles sont utiles, ce
+qu'il manque, et quels côtés de la maison ont changé depuis.
 
 ### Et aussi
 

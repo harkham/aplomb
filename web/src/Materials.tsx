@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { rateText, usualPrice } from '../../shared/prices.ts'
 import { meters, SURFACES, ZONE_INFO, type Material, type Picture, type Project, type Surface } from '../../shared/types.ts'
-import { SAMPLE } from '../../shared/catalog.ts'
+import { SAMPLE, seenAs } from '../../shared/catalog.ts'
 import { useUpload, type Act } from './api.ts'
 import { Catalogue } from './Catalogue.tsx'
 import { CutOut } from './Placer.tsx'
@@ -53,6 +53,14 @@ export function Materials({ project: p, act }: { project: Project; act: Act }) {
   )
 }
 
+/** Un nom qui ne correspond pas à la photo : on le signale, sans jamais le changer tout seul. */
+export function Seen({ material: m, act }: { material: Material; act: Act }) {
+  const seen = seenAs(m)
+  return seen ? (
+    <p className="hint seen">Sur la photo, Aplomb voit : {seen}. <button type="button" className="quiet" onClick={() => act('PATCH', `/materials/${m.id}`, { name: seen })}>Utiliser ce nom</button></p>
+  ) : null
+}
+
 function MaterialCard({ project: p, material: m, act }: { project: Project; material: Material; act: Act }) {
   const { uploading, upload } = useUpload(act)
   const [cutting, setCutting] = useState<Picture | null>(null)
@@ -74,6 +82,7 @@ function MaterialCard({ project: p, material: m, act }: { project: Project; mate
       </div>
       <div className="material-text">
         <EditableTitle label="Nom du matériau" value={m.name} onSave={(name) => act('PATCH', path, { name })} />
+        <Seen material={m} act={act} />
         {m.size && (
           <div className="pair">
             <Figure label="Largeur, en m" value={m.size.w} onSave={(w) => w && act('PATCH', path, { w })} />

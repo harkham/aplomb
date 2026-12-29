@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 import { maquette } from '../examples/maison-3d.ts'
-import { CATALOG } from '../shared/catalog.ts'
+import { CATALOG, seenAs } from '../shared/catalog.ts'
 import { offset, shift } from '../shared/geo.ts'
 import { carry, finishOf, isMixed, paint, put, tidy } from '../shared/looks.ts'
 import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts'
@@ -10,7 +10,7 @@ import { codeOf, copyPans, emptyPans, encircle, fromPixels, insidePolygon, level
 import { apply, invert, isClean, nearestPoint, plane, type Quad } from '../shared/plan.ts'
 import { totalOf, usualPrice } from '../shared/prices.ts'
 import { markOf } from '../shared/spot.ts'
-import { areaOf, CODE_STEP, whereOf, zoneCode, type Layer, type Look, type Pan, type Picture } from '../shared/types.ts'
+import { areaOf, CODE_STEP, whereOf, zoneCode, type Layer, type Look, type Material, type Pan, type Picture } from '../shared/types.ts'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not close to ${b}`)
 
@@ -259,4 +259,11 @@ test('one building is measured on its own', () => {
   // A length drawn by hand: 100 pixels are one meter, and a slope of 30° is twice as large as it looks from the front.
   layer.scale = { x1: 0, y1: 0, x2: 0.1, y2: 0, meters: 1, pitch: 30 }
   close(areaOf(layer, photo, 'toit', [2])!, 20)
+})
+
+test('a material whose photo shows something else than its name is pointed out', () => {
+  const metal = { name: 'Flat tile', surface: 'toit', photos: [{ id: 'x', name: 'roof.jpg' }], seen: 'Metal sheet' } as unknown as Material
+  assert.equal(seenAs(metal), 'Metal sheet')
+  assert.equal(seenAs({ ...metal, name: 'metal sheet' }), undefined)
+  assert.equal(seenAs({ ...metal, photos: [] }), undefined, 'without a photo, only the name is known')
 })

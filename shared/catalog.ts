@@ -100,14 +100,23 @@ export function makeOwn(m: Material) {
   if (CATALOG.some((x) => x.name === m.name)) m.name = ownName(m.surface, m.name)
   m.photos = own
   m.since = Date.now()
+  delete m.seen
   return samples
 }
+
+/**
+ * Ce que Codex a vu sur les photos d'un matériau, quand le nom dit autre chose. Ce nom est écrit dans le dossier de la mairie, et
+ * donne le prix courant : « Tuile » pour une tôle ferait déclarer et chiffrer un autre produit.
+ */
+export const seenAs = ({ name, photos, seen }: Material): string | undefined =>
+  photos.length && !photos.some((x) => x.name === SAMPLE) && seen?.toLowerCase() !== name.toLowerCase() ? seen : undefined
 
 /** Ajoute une photo d'exemple. Renvoie celles qu'elle remplace. */
 export function addPhoto(m: Material, photo: Picture) {
   // Toutes ses photos avaient été retirées : ce n'est plus le même produit.
   if (!m.photos.length) {
     m.since = Date.now()
+    delete m.seen
     if (m.auto) Object.assign(m, { name: ownName(m.surface, m.name), auto: undefined })
   }
   m.photos.push(photo)
