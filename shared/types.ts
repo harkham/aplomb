@@ -253,6 +253,8 @@ export interface Material {
   name: string
   /** Le nom a été trouvé par Aplomb en regardant la photo. */
   auto?: boolean
+  /** Ce que Codex a vu sur la photo, sans connaître le nom : de quoi repérer un nom qui dit autre chose. */
+  seen?: string
   notes: string
   photos: Picture[]
   /** Prix posé, en euros : par m², ou à l'unité pour un élément. */

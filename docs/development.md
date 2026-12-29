@@ -67,7 +67,7 @@ anything on the machine.
 | `shared/looks.ts` | what a photo wears: a finish per zone, and `own` for the buildings that differ from it |
 | `shared/montage.ts` | the address of an assembled photo. Two looks that show the same thing have the same address: compare them this way |
 | `shared/levels.ts` | where a roof or a wall changes height, read from its outline: two buildings that touch are two parts |
-| `shared/filing.ts` | which documents are required, and what they still lack |
+| `shared/filing.ts` | which documents are required, what they still lack, and which sides changed since they were declared |
 | `shared/wall.ts`, `shared/plan.ts` | the wall around an element, and the geometry of a wall in a photo |
 | `shared/spot.ts` | what a gesture on the photo means: a loop surrounds, a line follows |
 | `shared/tint.ts`, `shared/paints.ts` | repainting a photo, and the colors offered |

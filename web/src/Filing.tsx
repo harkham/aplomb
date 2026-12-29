@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
-import { describe, filedScenes, isGuarded, landArea, needsPlan, newFiling, parcelName, piecesOf, type Piece } from '../../shared/filing.ts'
+import { describe, describedAs, filedMaterials, filedScenes, isGuarded, landArea, needsPlan, newFiling, outdated, parcelName, piecesOf, type Line, type Outdated, type Piece } from '../../shared/filing.ts'
 import { scaled, type Quad } from '../../shared/plan.ts'
-import { isChanged, layerOf, mainAngle, rootOf, type Filing as Dossier, type Picture, type Project, type Scene, type Spot, type View } from '../../shared/types.ts'
+import { layerOf, mainAngle, placeName, rootOf, ZONE_INFO, type Filing as Dossier, type Picture, type Project, type Scene, type Spot, type View } from '../../shared/types.ts'
 import { knownSizes, referenceOf, wallOf } from '../../shared/wall.ts'
 import { call, montage, src, useUpload, type Act } from './api.ts'
 import { loadCodes } from './mask.ts'
+import { Seen } from './Materials.tsx'
 import { QuadStage } from './QuadStage.tsx'
 import { Mini } from './Same.tsx'
-import { AutoText, Dialog, Dropzone, Photo, plural } from './ui.tsx'
+import { AutoText, Dialog, Dropzone, EditableTitle, Photo, plural } from './ui.tsx'
 
 // La carte ne se charge que si l'on ouvre cette page.
 const LandMap = lazy(() => import('./LandMap.tsx'))
@@ -21,6 +22,10 @@ export function Filing({ project: p, act }: { project: Project; act: Act }) {
   const f = p.filing ?? newFiling()
   const save = (patch: Partial<Dossier>) => act('PATCH', '/filing', patch)
   const plans = filedScenes(p).filter((x) => needsPlan(x.scene))
+  const late = outdated(p)
+  // Déclarer une autre photo peut faire perdre ce que montre la première : cela se décide côté par côté.
+  const simple = late.filter((x) => !(x.gone.length && isElsewhere(x)))
+  const materials = filedMaterials(p)
 
   return (
     <div className="filing">
@@ -30,11 +35,30 @@ export function Filing({ project: p, act }: { project: Project; act: Act }) {
           <p>Créer une ouverture, changer la toiture ou l'aspect d'une façade demande en général une <strong>déclaration préalable</strong>, à déposer avant les travaux. Cette page prépare les pièces à joindre au formulaire.</p>
         </div>
 
-        <section className="filing-part">
+        <section className="filing-part" id="travaux">
           <h2>Les travaux à déclarer</h2>
-          <p className="hint">Un dossier montre un seul projet : une version par côté de la maison.</p>
-          {p.views.filter((v) => !v.loose || p.scenes.some((s) => s.viewId === v.id)).map((v) => <Declared key={v.id} project={p} view={v} act={act} onChoose={(id) => save({ scenes: { ...f.scenes, [v.id]: id } })} />)}
+          <p className="hint">Un dossier montre un seul projet : une version par côté de la maison. Vos photos peuvent changer ensuite : le dossier garde la version choisie ici.</p>
+          {simple.length > 1 && <div className="row"><button type="button" className="primary" onClick={async () => { for (const x of simple) if (!(await declare(act, x))) return }}>Mettre à jour les {simple.length} côtés qui ont changé</button></div>}
+          {p.views.filter((v) => !v.loose || p.scenes.some((s) => s.viewId === v.id)).map((v) => <Declared key={v.id} project={p} view={v} late={late.find((x) => x.view.id === v.id)} act={act} onChoose={(id) => save({ scenes: { ...f.scenes, [v.id]: id } })} />)}
         </section>
+
+        {materials.length > 0 && (
+          <section className="filing-part">
+            <h2>Les matériaux du dossier</h2>
+            <p className="hint">La mairie lira ces noms et ces détails : ils doivent dire ce que vous poserez vraiment.</p>
+            {materials.map((m) => (
+              <article className="filed" key={m.id}>
+                {m.photos[0] ? <Photo projectId={p.id} pic={m.photos[0]} alt="" /> : <span className="nophoto" />}
+                <div>
+                  <EditableTitle label="Nom du matériau" value={m.name} onSave={(name) => act('PATCH', `/materials/${m.id}`, { name })} />
+                  <Seen material={m} act={act} />
+                  {!m.seen && describedAs(p, m) && <p className="hint">Description de l'image obtenue : « {describedAs(p, m)} ». Vérifiez que le nom va avec.</p>}
+                  <AutoText label="Teinte, finition, référence" rows={2} value={m.notes} placeholder="Ex. : gris ardoise mat RAL 7015, référence du fournisseur" onSave={(notes) => act('PATCH', `/materials/${m.id}`, { notes })} />
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
 
         <Land filing={f} act={act} save={save} />
 
@@ -67,13 +91,39 @@ export function Filing({ project: p, act }: { project: Project; act: Act }) {
         </section>
       </section>
 
-      <Pieces project={p} filing={f} />
+      <Pieces project={p} filing={f} late={late} />
+    </div>
+  )
+}
+
+/** La photo à déclarer n'est pas celle que montre déjà le dossier. */
+const isElsewhere = ({ scene, angle }: Outdated) => !!scene && rootOf(scene.base) !== angle.root
+const declare = (act: Act, { angle }: Outdated) => act('POST', '/scenes', { photoId: angle.root, declare: true })
+const lineText = (x: Line) => `${x.zone === 'element' ? '' : `${placeName(x)} : `}${x.name}`
+
+/** Les photos ont changé depuis : on montre l'écart, et c'est l'utilisateur qui décide. */
+function Late({ project: p, late, act }: { project: Project; late: Outdated; act: Act }) {
+  const { angle, scene, missing, gone } = late
+  const elsewhere = isElsewhere(late)
+  return (
+    <div className="notice outdated">
+      <Mini project={p} angle={angle} />
+      <div>
+        <strong>{!scene ? "Rien n'est encore déclaré pour ce côté. La photo montre :" : missing.length ? (elsewhere ? 'Une autre photo montre aussi, sans que le dossier le dise :' : 'La photo a changé. Le dossier ne dit pas encore :')
+          : gone.length ? 'La photo ne montre plus tout ce que le dossier déclare.' : "L'image a changé : le dossier montre encore l'ancienne."}</strong>
+        {missing.length > 0 && <ul>{missing.map((x) => <li key={lineText(x)}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} />{lineText(x)}</li>)}</ul>}
+        {gone.length > 0 && <p className="hint">{elsewhere ? 'Cette photo ne montre pas' : 'La photo ne montre plus'} : {gone.map(lineText).join(', ')}.{elsewhere && " Le dossier n'a qu'une photo par côté : pour tout déclarer, faites d'abord tous ces changements sur la même."}</p>}
+        <div className="row">
+          <button type="button" onClick={() => declare(act, late)}>{!scene ? 'Déclarer ces changements' : elsewhere ? 'Déclarer plutôt cette photo' : 'Mettre à jour'}</button>
+          <a href={`#/${p.id}/rendus/${angle.root}`}>Ouvrir la photo</a>
+        </div>
+      </div>
     </div>
   )
 }
 
 /** Un côté de la maison, et la version retenue qu'on en déclare. */
-function Declared({ project: p, view: v, act, onChoose }: { project: Project; view: View; act: Act; onChoose: (sceneId: string) => void }) {
+function Declared({ project: p, view: v, late, act, onChoose }: { project: Project; view: View; late?: Outdated; act: Act; onChoose: (sceneId: string) => void }) {
   const mine = p.scenes.filter((s) => s.viewId === v.id)
   const chosen = filedScenes(p).find((x) => x.view.id === v.id)?.scene
   const main = mainAngle(p, v)
@@ -91,9 +141,8 @@ function Declared({ project: p, view: v, act, onChoose }: { project: Project; vi
           <li><button type="button" className="leave-out" aria-pressed={!chosen} onClick={() => onChoose('')}>Ne pas déclarer</button></li>
         </ul>
       )}
-      {!mine.length && (main && isChanged(p, main)
-        ? <div className="declare"><Mini project={p} angle={main} /><button type="button" onClick={() => act('POST', '/scenes', { photoId: main.root })}>Déclarer ces changements</button></div>
-        : <p className="hint">Aucun changement prévu.{main && <> <a href={`#/${p.id}/rendus/${main.root}`}>Modifier une photo</a></>}</p>)}
+      {late ? <Late project={p} late={late} act={act} />
+        : !mine.length && <p className="hint">Aucun changement prévu.{main && <> <a href={`#/${p.id}/rendus/${main.root}`}>Modifier une photo</a></>}</p>}
     </article>
   )
 }
@@ -231,7 +280,7 @@ function Straight({ project: p, filing: f, view, scene, act }: { project: Projec
     <article className="straight">
       <h3>{view.name}</h3>
       {failed
-        ? <p className="notice">Aucune dimension n'est connue sur cette façade : le plan sera sans échelle. Pour la donner, ouvrez la photo dans Modifier, puis « Corriger les zones », et tracez une longueur avec « Mesurer ».</p>
+        ? <p className="notice">Aucune dimension n'est connue sur cette façade : le plan sera sans échelle. Pour la donner, ouvrez la photo dans Modifier, puis « Zones », et tracez une longueur avec « Mesurer ».</p>
         : (
           <>
             <img src={url} alt={`${view.name}, photo redressée`} onError={() => setFailed(true)} />
@@ -268,7 +317,7 @@ function Summary({ value, auto, onSave }: { value: string; auto: string; onSave:
 
 const STATUS = { ready: 'Prête', missing: 'À compléter', skip: 'Pas demandée' }
 
-function Pieces({ project: p, filing: f }: { project: Project; filing: Dossier }) {
+function Pieces({ project: p, filing: f, late }: { project: Project; filing: Dossier; late: Outdated[] }) {
   const pieces = piecesOf(p)
   const wanted = pieces.filter((x) => x.status !== 'skip')
   const ready = wanted.filter((x) => x.status === 'ready')
@@ -295,8 +344,14 @@ function Pieces({ project: p, filing: f }: { project: Project; filing: Dossier }
   return (
     <aside className="pieces">
       <h2>Les pièces à joindre</h2>
-      <p className="hint" role="status">{ready.length === wanted.length ? 'Tout est prêt.' : `${ready.length} sur ${wanted.length} prêtes.`}</p>
+      <p className="hint" role="status">{ready.length === wanted.length ? (late.length ? 'Toutes les pièces sont là, mais vos photos ont changé.' : 'Tout est prêt.') : `${ready.length} sur ${wanted.length} prêtes.`}</p>
       <ul>{wanted.map(row)}</ul>
+      {late.length > 0 && (
+        <div className="notice">
+          <p>Vos photos montrent des changements que le dossier n'a pas : {late.map((x) => x.view.name).join(', ')}.</p>
+          <button type="button" onClick={() => document.getElementById('travaux')?.scrollIntoView({ behavior: 'smooth' })}>Vérifier</button>
+        </div>
+      )}
       {ready.length
         ? <><a className="button primary" href={`${url}/zip`} download>Télécharger le dossier</a><p className="hint">Un ZIP avec un PDF par pièce, pour un dépôt en ligne, et le dossier complet à imprimer en A4.</p></>
         : <button type="button" className="primary" disabled>Télécharger le dossier</button>}

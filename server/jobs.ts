@@ -394,7 +394,7 @@ export function runRender(p: Project, r: Render): Promise<void> {
       r.seconds = Math.round((Date.now() - began) / 1000)
       if (!r.like) r.label = readText(text, 'libelle') ?? r.label
       const seen = readText(text, 'materiau')
-      if (seen && samples.length && isUnnamed(material) && !isDated(material, r)) Object.assign(material, { name: seen, auto: true })
+      if (seen && samples.length && !isDated(material, r)) Object.assign(material, { seen }, isUnnamed(material) && { name: seen, auto: true })
       if (signal.aborted) dropPicture(p, r.picture)
     }),
   )

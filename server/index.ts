@@ -12,6 +12,7 @@ import { HTTPException } from 'hono/http-exception'
 import { addPhoto, CATALOG, kindOf, makeOwn, ownName, SAMPLE } from '../shared/catalog.ts'
 import { newFiling, piecesOf } from '../shared/filing.ts'
 import { lookOf, tidy } from '../shared/looks.ts'
+import { montage } from '../shared/montage.ts'
 import { isClean, type Point, type Quad } from '../shared/plan.ts'
 import { isColor, readTint } from '../shared/tint.ts'
 import {
@@ -682,10 +683,14 @@ function sceneOf(p: Project, v: View, base: Picture, look: Look, name?: string):
 }
 app.post('/api/projects/:id/scenes', async (c) => {
   const p = projectOf(c)
-  const a = angleIn(p, text((await body(c)).photoId))
+  const b = await body(c)
+  const a = angleIn(p, text(b.photoId))
   const s = sceneOf(p, a.view, a.base, a.work)
   if (!s) throw fail(400, "Posez d'abord un matériau, une teinte ou un élément sur cette photo.")
-  p.scenes.push(s)
+  // Pour le dossier de la mairie, la même version peut déjà avoir été retenue.
+  const known = b.declare === true && p.scenes.findLast((x) => x.viewId === s.viewId && montage(p, a.view, x.base, x) === montage(p, a.view, s.base, s))
+  if (!known) p.scenes.push(s)
+  if (b.declare === true) filingOf(p).scenes[s.viewId] = (known || s).id
   return c.json(save(p))
 })
 app.patch('/api/projects/:id/scenes/:sid', async (c) => {

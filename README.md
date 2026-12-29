@@ -86,7 +86,7 @@ angle, with no waiting and no quota. The model does not build itself yet: its me
 
 In France, changing a facade usually calls for a *déclaration préalable*. Aplomb prepares the documents to attach: location
 plan, scaled facades before and after, the project in its surroundings, photos and a note on materials. It says which ones
-apply and what is missing.
+apply, what is missing, and which sides of the house changed since you prepared it.
 
 ### And also
 

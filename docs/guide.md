@@ -128,6 +128,10 @@ L'onglet « Mairie » prépare les pièces à joindre à une déclaration préal
 4. Vérifier les façades redressées, et corriger les coins du mur si une ligne penche.
 5. Télécharger le ZIP : un PDF par pièce, un PDF complet à imprimer, et le texte à recopier dans le formulaire.
 
+**Le dossier garde les versions choisies**, même si les photos changent ensuite. Quand une photo montre un changement qui n'y est pas (un toit posé après coup, une porte de garage), l'onglet le dit, côté par côté, et propose de le déclarer. Rien n'est ajouté sans votre accord. Un côté marqué « Ne pas déclarer » n'est plus signalé.
+
+**Les noms des matériaux sont écrits dans le dossier.** « Les matériaux du dossier » les rassemble, avec leur photo et de quoi préciser la teinte et la référence. Si la photo montre autre chose que le nom, Aplomb dit ce qu'il y voit et propose ce nom. Il ne le sait qu'après avoir créé une image avec ce matériau.
+
 Le formulaire se remplit à part. Les dimensions des ouvertures ajoutées sont celles du projet, les autres sont estimées d'après la photo : elles se vérifient sur place. Rien de tout cela ne passe par Codex.
 
 ## Arrêter, ou attendre trop longtemps
