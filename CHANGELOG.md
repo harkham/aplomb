@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/harkham/aplomb/compare/v0.2.0...v0.3.0) (2026-12-29)
+
+
+### Features
+
+* **jobs:** stop a request from the photo, and give up after two minutes ([3e4e51f](https://github.com/harkham/aplomb/commit/3e4e51fc38741d5dc82279f9593ff8bae41ed858))
+
 ## [0.2.0](https://github.com/harkham/aplomb/compare/v0.1.0...v0.2.0) (2026-12-29)
 
 
