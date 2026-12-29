@@ -14,7 +14,7 @@ export type Tool = 'pan' | 'couper' | 'pinceau' | 'contour' | 'mesure' | 'main'
 
 const TOOLS: Record<Tool, { name: string; help: string }> = {
   pan: { name: 'Choisir', help: 'Touchez une partie de la maison, puis dites ce que c’est, ou laissez-la telle quelle.' },
-  couper: { name: 'Séparer', help: 'Touchez l’angle entre deux murs, ou tirez un trait dessus même à peu près : la coupe se cale sur l’arête. Vous pouvez aussi entourer la partie à détacher.' },
+  couper: { name: 'Séparer', help: 'Touchez l’endroit où deux murs ou deux toits se rejoignent, ou tirez un trait dessus même à peu près : la coupe se cale sur l’arête. Vous pouvez aussi entourer la partie à détacher.' },
   pinceau: { name: 'Pinceau', help: 'Peignez sur la photo. Zoomez pour être précis : le pinceau garde la même taille à l’écran.' },
   contour: { name: 'Contour', help: 'Posez des points autour de la partie voulue, puis touchez le premier, en jaune, pour fermer. Pour corriger, faites glisser un point, ou touchez-le puis supprimez-le.' },
   mesure: { name: 'Mesurer', help: 'Tirez un trait sur une longueur connue, par exemple la hauteur d’une porte, puis indiquez sa vraie dimension.' },
@@ -251,7 +251,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     setTrace([])
     if (!part) {
       pans.current = before.pans
-      setNote('Rien à séparer ici. Visez l’angle entre deux murs de la même couleur, ou entourez la partie à détacher.')
+      setNote('Rien à séparer ici. Visez l’endroit où deux murs ou deux toits de la même couleur se rejoignent, ou entourez la partie à détacher.')
       return
     }
     commit(before)
@@ -440,7 +440,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
         </div>
         {note ? <p role="status"><strong>{note}</strong></p> : <p className="hint">{TOOLS[tool].help}</p>}
         {tool === 'pan' && <Paints paints={paints} erase={erase} disabled={!chosen} value={chosen ? codeOf(pans.current, chosen) : undefined} onPick={choose} />}
-        {tool === 'pan' && chosen > 0 && tools.includes('couper') && <button type="button" className="quiet" onClick={() => change('couper')}>Il y a deux murs ici : les séparer</button>}
+        {tool === 'pan' && chosen > 0 && tools.includes('couper') && <button type="button" className="quiet" onClick={() => change('couper')}>Il y en a deux ici : les séparer</button>}
         {(tool === 'pinceau' || tool === 'contour') && <Paints paints={paints} erase={erase} value={code} onPick={setCode} />}
         {tool === 'pinceau' && <label className="slide">Taille du pinceau<input type="range" min="6" max="160" value={size} onChange={(e) => setSize(+e.target.value)} /></label>}
         {points.length > 0 && <button type="button" className="primary" disabled={points.length < 3} onClick={closeContour}>Fermer le contour</button>}

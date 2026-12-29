@@ -1,5 +1,6 @@
 import type { Box, Point } from './plan.ts'
-import { CODE_STEP } from './types.ts'
+import { cutFrom, dentsOf, isNewWall, type Dent } from './levels.ts'
+import { CODE_STEP, zoneCode } from './types.ts'
 
 /**
  * Le calque d'une photo, découpé en pans : un mur par bâtiment, un versant de toit, une porte... Un pan se choisit et
@@ -17,8 +18,11 @@ export interface Pans {
 }
 type Size = Pick<Pans, 'width' | 'height'>
 
-/** Dans le fichier, le bleu porte la vraie zone du pan, au-dessus de cette valeur. Un ancien calque, en gris, n'y monte jamais. */
-const MARK = 200
+/**
+ * Dans le fichier, le bleu porte la vraie zone du pan, au-dessus de cette valeur. Un ancien calque, en gris, ne monte jamais
+ * jusqu'à `OLD_MARK`. Entre les deux, ses pans datent d'avant `level` : les bâtiments accolés n'y font souvent qu'un.
+ */
+const [OLD_MARK, MARK] = [200, 220]
 /** Un numéro tient sur un octet. On garde de la place pour ce qui sera séparé à la main. */
 const MOST = 200
 /** Une tache plus petite que cette part de l'image rejoint le pan d'à côté : personne ne la touchera du doigt. */
@@ -59,23 +63,27 @@ export function toPixels(p: Pans): Uint8Array {
   return out
 }
 
-/** Relit un calque. Celui d'une ancienne version ne connaît que les zones : ses pans se retrouvent d'après les taches. */
+/**
+ * Relit un calque. Celui d'une ancienne version ne connaît que les zones : ses pans se retrouvent d'après les taches. Ce qui a
+ * été enregistré depuis n'est plus redécoupé : c'est ce que l'utilisateur a vu, et peut-être corrigé.
+ */
 export function fromPixels(data: ArrayLike<number>, channels: number, size: Size): Pans {
   const n = size.width * size.height
-  if (channels < 3 || !n || data[2] < MARK) {
+  if (channels < 3 || !n || data[2] < OLD_MARK) {
     const codes = new Uint8Array(n)
     for (let i = 0; i < n; i++) codes[i] = Math.round(data[i * channels] / CODE_STEP)
-    return pansOfCodes(codes, size)
+    return level(pansOfCodes(codes, size))
   }
+  const mark = data[2] < MARK ? OLD_MARK : MARK
   const p = emptyPans(size)
   for (let i = 0; i < n; i++) {
     const id = data[i * channels + 1]
     if (!id) continue
     p.ids[i] = id
-    p.zones[id] = data[i * channels + 2] - MARK
+    p.zones[id] = data[i * channels + 2] - mark
     p.off[id] = data[i * channels] ? 0 : 1
   }
-  return p
+  return mark === MARK ? p : level(p)
 }
 
 interface Blob extends Box {
@@ -243,10 +251,13 @@ function detach(p: Pans, id: number, apart: (i: number) => boolean): number {
  * trait prolongé qui tranche. Modifie `p`, et rend le numéro de la plus petite partie (0 : rien n'est séparé).
  */
 export function split(p: Pans, id: number, from: Point, to: Point): number {
-  const { ids, width: w, height: h } = p
   const line = across(p, id, from, to)
-  if (!line) return 0
-  const [a, b] = line
+  return line ? cutAlong(p, id, line) : 0
+}
+
+/** `whole` : ne rien faire si le trait ne sépare pas le pan d'un bord à l'autre. */
+function cutAlong(p: Pans, id: number, [a, b]: [Point, Point], whole = false): number {
+  const { ids, width: w, height: h } = p
   const len = Math.hypot(b.x - a.x, b.y - a.y)
   const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len]
   /** Distance au trait prolongé : son signe dit de quel côté on est. */
@@ -270,6 +281,7 @@ export function split(p: Pans, id: number, from: Point, to: Point): number {
   const beside = touch.flatMap(([m, n], k) => (m + n ? [k] : []))
   if (!beside.length) return 0
   const around = touch.map(([m, n]) => Math.min(m, n) > 5 && Math.min(m, n) > 0.15 * Math.max(m, n))
+  if (whole && around.some(Boolean)) return 0
   const side = touch.map(([m, n]) => m > n)
   for (const [l, k] of nearest(blobs.map((_, k) => k).filter((k) => !beside.includes(k)), beside, blobs, of, w, () => true)) {
     side[l] = side[k]
@@ -404,4 +416,63 @@ export function snap({ data, channels, width, height }: Photo, [a, b]: [Point, P
   // Rien de nettement mieux à côté : le trait dessiné fait foi.
   if (best.score < Math.max(4, start * 1.15)) return [a, b]
   return [{ x: a.x - uy * best.s0, y: a.y + ux * best.s0 }, { x: b.x - uy * best.s1, y: b.y + ux * best.s1 }]
+}
+
+/** Un morceau plus petit que cette part de l'image ne vaut pas d'être un pan à lui. */
+const WORTH = 0.0012
+/** Largeur où l'on cherche les changements de niveau : chercher en grand ne trouve rien de plus. */
+const SKETCH = 700
+
+/**
+ * Sépare les toits, puis les murs, là où ils changent de niveau : chaque bâtiment se choisit alors à part, même quand la
+ * détection les a confondus. Modifie `p`.
+ */
+export function level(p: Pans): Pans {
+  const k = Math.max(1, p.width / SKETCH)
+  const sketch = (): Pans => {
+    const [width, height] = [Math.round(p.width / k), Math.round(p.height / k)]
+    const ids = new Uint8Array(width * height)
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) ids[y * width + x] = p.ids[Math.min(p.height - 1, Math.floor((y + 0.5) * k)) * p.width + Math.min(p.width - 1, Math.floor((x + 0.5) * k))]
+    return { ...p, width, height, ids }
+  }
+  let small = sketch()
+  for (const zone of [zoneCode('toit'), zoneCode('mur')]) {
+    const present = new Set(small.ids)
+    for (const id of [...present].filter((id) => id && p.zones[id] === zone)) {
+      for (const dent of dentsOf(small, id)) {
+        // Le pan a pu être coupé juste avant : on reprend celui qui est sous cet angle.
+        const under = small.ids[Math.min(small.height - 1, Math.floor(dent.at.y) + 2) * small.width + Math.floor(dent.at.x)]
+        const pan = under && p.zones[under] === zone ? under : id
+        const next = zone === zoneCode('toit') ? cutRoof(p, small, pan, dent, k) : cutWall(p, small, pan, dent, k)
+        if (next) small = sketch()
+      }
+    }
+  }
+  return p
+}
+
+function cutRoof(p: Pans, small: Pans, id: number, dent: Dent, k: number): number {
+  const line = cutFrom(small, id, dent)
+  if (!line) return 0
+  const [a, b] = line.map(({ x, y }) => ({ x: x * k, y: y * k }))
+  // Un peu plus long que mesuré : le bord exact est à quelques pixels près.
+  const more = (2.5 * k) / Math.hypot(b.x - a.x, b.y - a.y)
+  const [dx, dy] = [(b.x - a.x) * more, (b.y - a.y) * more]
+  return worth(p, id, cutAlong(p, id, [{ x: a.x - dx, y: a.y - dy }, { x: b.x + dx, y: b.y + dy }], true))
+}
+
+/** Un mur se coupe d'aplomb, et seulement si le toit change aussi : sinon ce n'est qu'une lucarne, ou une plante. */
+function cutWall(p: Pans, small: Pans, id: number, dent: Dent, k: number): number {
+  if (!isNewWall(small, id, dent)) return 0
+  return worth(p, id, detach(p, id, (i) => (i % p.width) + 0.5 > dent.at.x * k))
+}
+
+/** Rend au pan d'origine un morceau trop petit. */
+function worth(p: Pans, from: number, part: number): number {
+  if (!part) return 0
+  let size = 0
+  for (const id of p.ids) if (id === part) size++
+  if (size >= p.ids.length * WORTH) return part
+  for (let i = 0; i < p.ids.length; i++) if (p.ids[i] === part) p.ids[i] = from
+  return 0
 }

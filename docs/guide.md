@@ -72,14 +72,16 @@ Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, po
 
 Elles disent quelle partie de la photo est un mur, un toit, une menuiserie ou un sol (le « calque », dans le code). Ailleurs, la vraie photo reste intacte au pixel près.
 
-Codex les détecte, en séparant chaque mur : une dépendance et le bâtiment derrière elle sont deux parties différentes. L'onglet « Zones » s'ouvre alors tout seul. Toucher une partie de la maison permet de dire ce que c'est, ou de la « Laisser tel quel » : elle est alors hachurée, ne change plus et ne compte plus dans les m². Le choix est enregistré aussitôt, et on peut revenir dessus.
+Codex les détecte, en séparant chaque mur et chaque toit : une dépendance et le bâtiment derrière elle sont deux parties différentes. L'onglet « Zones » s'ouvre alors tout seul. Toucher une partie de la maison permet de dire ce que c'est, ou de la « Laisser tel quel » : elle est alors hachurée, ne change plus et ne compte plus dans les m². Le choix est enregistré aussitôt, et on peut revenir dessus.
+
+**Aplomb vérifie ensuite les hauteurs, sans Codex.** Là où un toit ou un mur monte ou descend d'un coup, un autre bâtiment commence : c'est une autre partie. Une lucarne, une cheminée ou une fenêtre de toit ne coupe rien. Les zones enregistrées avec une version plus ancienne en profitent aussi : leurs toits et leurs murs apparaissent séparés à l'ouverture. Entre deux bâtiments de même hauteur, ou quand un arbre cache le bord du toit, il n'y a rien à voir : les séparer à la main (plus bas).
 
 **Les autres photos du dossier suivent.** Une fois des zones corrigées sur une photo, la détection s'en sert de modèle sur les autres photos du même dossier : le mur laissé tel quel le reste. Une photo dont les zones existaient déjà ne change pas toute seule : utiliser « Refaire la détection ». Les zones corrigées avec une version plus ancienne servent de modèle après une nouvelle correction.
 
-**Quand deux murs n'en font qu'un**, « Séparer deux murs » propose trois gestes :
+**Quand deux murs ou deux toits n'en font qu'un**, « Séparer en deux » propose trois gestes :
 
-- toucher l'angle entre les deux murs : la coupe se fait d'aplomb, du haut en bas ;
-- tirer un trait sur l'angle, même à peu près, et sans aller jusqu'aux bords : la coupe se cale sur l'arête qu'elle trouve sur la photo ;
+- toucher l'endroit où ils se rejoignent : la coupe se fait d'aplomb, du haut en bas ;
+- tirer un trait dessus, même à peu près, et sans aller jusqu'aux bords : la coupe se cale sur l'arête qu'elle trouve sur la photo ;
 - entourer la partie à détacher.
 
 La plus petite partie est ensuite choisie toute seule : il reste à dire quoi en faire. Entre deux murs de la même pierre et dans la même lumière, il n'y a pas d'arête à trouver : la coupe suit alors le trait tel qu'il est tracé. « Revenir en arrière » annule.

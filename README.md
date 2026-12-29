@@ -53,7 +53,7 @@ Pick a wall, the roof, the shutters or the ground, then one of the 32 finishes o
 have seen. Only that part changes: everywhere else, your photo stays as it is. Once a finish exists, it combines
 with the others instantly. The color chart repaints a wall or shutters right away, without using your ChatGPT quota.
 
-Aplomb tells each wall apart. Touch the ones to leave as they are: the other photos of the same side follow.
+Aplomb tells each wall and each roof apart. Touch the ones to leave as they are: the other photos of the same side follow.
 
 What you did on one photo can be repeated on another photo of the same side of the house, taken from a different angle.
 
