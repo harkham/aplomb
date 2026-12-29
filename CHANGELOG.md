@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/harkham/aplomb/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+
+### Features
+
+* **home:** show the house from every side, split by one plumb line ([f4b3480](https://github.com/harkham/aplomb/commit/f4b3480d7aaee36638b9cab81d8412b4fed15d60))
+
 ## [0.5.0](https://github.com/harkham/aplomb/compare/v0.4.0...v0.5.0) (2026-12-29)
 
 
