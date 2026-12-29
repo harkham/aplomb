@@ -5,7 +5,7 @@ import { maquette } from '../examples/maison-3d.ts'
 import { CATALOG } from '../shared/catalog.ts'
 import { offset, shift } from '../shared/geo.ts'
 import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts'
-import { codeOf, copyPans, emptyPans, encircle, fromPixels, pansOfCodes, remember, snap, split, toPixels, upright } from '../shared/pans.ts'
+import { codeOf, copyPans, emptyPans, encircle, fromPixels, insidePolygon, level, pansOfCodes, remember, snap, split, toPixels, upright } from '../shared/pans.ts'
 import { apply, invert, isClean, nearestPoint, plane, type Quad } from '../shared/plan.ts'
 import { totalOf, usualPrice } from '../shared/prices.ts'
 import { markOf } from '../shared/spot.ts'
@@ -141,6 +141,67 @@ test('zones saved by an older version still open: each patch becomes a part, cru
   assert.equal(at(p, 77, 6), at(p, 100, 5))
   assert.equal(codeOf(p, at(p, 5, 5)), WALL)
   assert.deepEqual(fromPixels(toPixels(emptyPans(p)), 3, p).ids, new Uint8Array(W * H))
+})
+
+/** Paints zones on a black photo, from polygons. */
+const [ROOF, SIDE] = [zoneCode('toit'), { width: 400, height: 200 }]
+function scene(...shapes: [code: number, ...corners: [number, number][]][]) {
+  const codes = new Uint8Array(SIDE.width * SIDE.height)
+  for (const [code, ...corners] of shapes) insidePolygon(SIDE, corners.map(([x, y]) => ({ x, y })), (from, to) => codes.fill(code, from, to))
+  return codes
+}
+const partAt = (p: { ids: Uint8Array }, x: number, y: number) => p.ids[y * SIDE.width + x]
+const partsIn = (p: ReturnType<typeof level>, code: number) => new Set([...p.ids].filter((id) => p.zones[id] === code)).size
+
+/** A tall house with a chimney, a dormer and a roof window, then a lower one, under roofs seen as a single patch. */
+const attached = () => scene(
+  [WALL, [20, 90], [200, 90], [200, 120], [380, 120], [380, 180], [20, 180]],
+  [ROOF, [20, 40], [200, 40], [200, 70], [380, 70], [380, 118], [200, 118], [200, 88], [20, 88]],
+  [0, [100, 30], [112, 30], [112, 52], [100, 52]],
+  [0, [260, 85], [285, 85], [285, 100], [260, 100]],
+  [WALL, [50, 70], [80, 70], [80, 92], [50, 92]],
+)
+
+test('two attached houses of different heights are two roofs and two walls', () => {
+  const p = level(pansOfCodes(attached(), SIDE))
+  assert.equal(partsIn(p, ROOF), 2, 'neither the chimney nor the roof window makes a third roof')
+  assert.equal(partsIn(p, WALL), 2, 'the dormer does not cut the wall below its roof')
+  assert.notEqual(partAt(p, 150, 60), partAt(p, 300, 110))
+  assert.equal(partAt(p, 30, 80), partAt(p, 195, 45))
+  assert.equal(partAt(p, 205, 75), partAt(p, 375, 115), 'the cut follows the edge of the taller roof')
+  assert.notEqual(partAt(p, 190, 150), partAt(p, 210, 150))
+  assert.equal(partAt(p, 65, 80), partAt(p, 190, 150))
+})
+
+test('a roof seen at an angle is cut along its sloping edge, and one level stays one part', () => {
+  // The edge of the near roof goes down to the left, in front of the ridge of the far one.
+  const p = level(pansOfCodes(scene([ROOF, [10, 60], [220, 60], [260, 20], [390, 20], [390, 130], [150, 130], [155, 120], [10, 120]]), SIDE))
+  assert.equal(partsIn(p, ROOF), 2)
+  assert.equal(partAt(p, 180, 115), partAt(p, 350, 60), 'right of the edge')
+  assert.equal(partAt(p, 180, 80), partAt(p, 30, 100), 'left of the edge')
+  const single = level(pansOfCodes(scene([ROOF, [30, 40], [360, 55], [390, 120], [10, 120]]), SIDE))
+  assert.equal(partsIn(single, ROOF), 1)
+})
+
+test('two walls that meet at a corner of the house are cut there, even under one roof', () => {
+  const p = level(pansOfCodes(scene([WALL, [40, 60], [150, 100], [370, 50], [370, 190], [150, 160], [40, 180]]), SIDE))
+  assert.notEqual(partAt(p, 140, 130), partAt(p, 160, 130))
+})
+
+test('zones saved before the levels are cut when they open, and never again once saved', () => {
+  const grey = attached().map((code) => code * CODE_STEP)
+  const opened = fromPixels(grey, 1, SIDE)
+  assert.equal(partsIn(opened, ROOF), 2)
+  // What the user joins back, or draws, is theirs.
+  const [tall, low] = [partAt(opened, 150, 60), partAt(opened, 300, 110)]
+  const joined = { ...opened, ids: opened.ids.map((id) => (id === low ? tall : id)) }
+  assert.deepEqual(fromPixels(toPixels(joined), 3, SIDE).ids, joined.ids)
+  // The previous format knew its parts, but not their levels. A roof left as it is stays so, on both sides.
+  joined.off[tall] = 1
+  const before = toPixels(joined).map((v, i) => (i % 3 === 2 ? v - 20 : v))
+  const again = fromPixels(before, 3, SIDE)
+  assert.equal(partsIn(again, ROOF), 2)
+  assert.deepEqual([codeOf(again, partAt(again, 150, 60)), codeOf(again, partAt(again, 300, 110))], [0, 0])
 })
 
 test('on the photo, a loop shows what it surrounds, a line what it follows, and a click nothing', () => {

@@ -96,7 +96,7 @@ export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone }
         : <><p><strong>{now ? ZONE_INFO[ZONES[now - 1]].name : 'Laissé tel quel'}</strong>{now ? 'Cette partie recevra le matériau choisi.' : 'Cette partie gardera son aspect d’aujourd’hui.'}</p><Paints paints={PAINTS} erase={LEAVE} value={now} onPick={choose} /></>}</div>
       <button type="button" className="primary" onClick={onDone}>C'est bon</button>
       <div className="row">
-        <button type="button" onClick={() => edit('couper')}>Séparer deux murs</button>
+        <button type="button" onClick={() => edit('couper')}>Séparer en deux</button>
         <button type="button" onClick={() => edit('contour')}>Dessiner</button>
         <button type="button" onClick={() => edit('mesure')}>Mesurer</button>
         <Remove question="Remplacer ces zones" onConfirm={() => act('POST', `/photos/${root}/layer/detect`)}>Refaire la détection</Remove>

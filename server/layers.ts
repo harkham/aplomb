@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import sharp from 'sharp'
 import { CODE_STEP, partsOf, ZONES, zoneCode, type Layer, type Look, type Picture, type Placement, type Project, type View, type Zone } from '../shared/types.ts'
-import { codeOf, fromPixels, group, label, toPixels, type Pans } from '../shared/pans.ts'
+import { codeOf, fromPixels, group, label, level, toPixels, type Pans } from '../shared/pans.ts'
 import { around, widen, type Box, type Quad } from '../shared/plan.ts'
 import { repaintAll, tintKey } from '../shared/tint.ts'
 import { blobs } from '../shared/wall.ts'
@@ -67,7 +67,8 @@ export async function pansFromSegments(image: Buffer, { width, height }: Size, {
   // Déborde un peu sous les gouttières et contre les encadrements : sans cela, un filet de l'ancien mur reste visible.
   const grown = grow(keys, w, h, Math.max(1, Math.round(w / 480)))
   const zoneOf = (key: number) => PALETTE[key - 1].zone
-  const small = group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => (zoneOf(key) === 'menuiserie' ? 0 : w * REACH), (key) => off.includes(key - 1))
+  // Codex donne parfois la même couleur à deux bâtiments accolés : leur hauteur les distingue.
+  const small = level(group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => (zoneOf(key) === 'menuiserie' ? 0 : w * REACH), (key) => off.includes(key - 1)))
   const ids = new Uint8Array(width * height)
   for (let y = 0; y < height; y++) {
     const row = Math.min(h - 1, Math.floor(((y + 0.5) * h) / height)) * w
@@ -205,7 +206,8 @@ export async function segmentsOf(projectId: string, layer: Layer, { width, heigh
   const pans = await readPans(filePath(projectId, layer.file!), { width, height })
   const size = new Uint32Array(256)
   for (const id of pans.ids) size[id]++
-  const order = Array.from({ length: 255 }, (_, k) => k + 1).filter((id) => size[id]).sort((a, b) => size[b] - size[a])
+  // Il y a peu de couleurs : ce qui doit changer passe d'abord, sinon il peut finir en noir, et serait oublié sur l'autre photo.
+  const order = Array.from({ length: 255 }, (_, k) => k + 1).filter((id) => size[id]).sort((a, b) => pans.off[a] - pans.off[b] || size[b] - size[a])
   const free = new Map(ZONES.map((z) => [z, PALETTE.flatMap((c, k) => (c.zone === z ? [k] : []))]))
   const colors = new Map<number, Rgb>([[0, [0, 0, 0]]])
   const last = new Map<string, number>()

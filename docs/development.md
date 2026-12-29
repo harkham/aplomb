@@ -61,6 +61,7 @@ anything on the machine.
 | `server/store.ts` | reading, saving and converting projects |
 | `shared/types.ts` | what a project is made of |
 | `shared/pans.ts` | the parts of the mask (one per wall face, roof or door): how they are stored in the PNG, split, and snapped to a corner |
+| `shared/levels.ts` | where a roof or a wall changes height, read from its outline: two buildings that touch are two parts |
 | `shared/filing.ts` | which documents are required, and what they still lack |
 | `shared/wall.ts`, `shared/plan.ts` | the wall around an element, and the geometry of a wall in a photo |
 | `shared/spot.ts` | what a gesture on the photo means: a loop surrounds, a line follows |

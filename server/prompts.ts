@@ -24,13 +24,13 @@ Choose the landscape format that fits the facade.`
 /** Repérage des zones. Les couleurs doivent rester celles de `PALETTE` dans layers.ts. */
 const SEGMENT_COLORS = `Paint every pixel with one of these flat colours, no texture, no shading, no gradient, no outline, no text:
 - masonry walls of the property (stone, brick or render), side wings and gables included: ONE COLOUR PER WALL FACE. A wall face is one flat wall of one building. Two walls that meet at a corner, a wing and the building behind it, or two attached buildings of different height or different stonework are different faces and never share a colour. Going from left to right in the photo, the first face is pure red #FF0000, the second is pure magenta #FF00FF, the third is orange #FF8000, the fourth is pink #FF80C0, the fifth is light lilac #C8A0FF. If there are more faces, start again with red. The whole face keeps its single colour, above, below and between its openings;
-- roof covering (slate, tiles, metal), dormer roofs included: ONE COLOUR PER BUILDING, dormers like the roof that carries them. From left to right: pure blue #0000FF, then cyan #00FFFF, then violet #8000FF, then blue grey #6090C0;
+- roof covering (slate, tiles, metal), dormer roofs included: ONE COLOUR PER ROOF. A roof is one plane of one building. Wherever the ridge or the eaves step up or down, another roof starts. A roof that passes behind another, a lower roof attached to a taller building, and two slopes that meet along a valley are different roofs and never share a colour, even with the same slates. Only a dormer keeps the colour of the roof that carries it. Going from left to right, the first roof is pure blue #0000FF, the second is cyan #00FFFF, the third is violet #8000FF, the fourth is blue grey #6090C0. If there are more roofs, start again with blue, never beside a roof of the same colour;
 - pure green #00FF00: joinery: windows with their frames and glass, doors, shutters, roof windows;
 - pure yellow #FFFF00: ground surfaces that could be paved: driveway, courtyard, terrace, path (not grass, not planting);
 - pure black #000000: everything else: sky, dressed stone surrounds and corner stones around openings, lintels, sills, gutters and downpipes, chimneys, plants, pots, vehicles, objects, grass, neighbouring buildings and their walls.
 Plants and objects in front of a wall are black: cut them out of the wall precisely.`
 
-const SEGMENT_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, each window and door has a black band around it where the dressed stone surround is, and every chimney is black.'
+const SEGMENT_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, the colour of the roofs changes exactly where one roof ends against another, each window and door has a black band around it where the dressed stone surround is, and every chimney is black.'
 
 export const segmentPrompt = `Call the image_gen tool exactly once, as an edit of the attached photo. Then answer with the JSON {"libelle":"ok"}.
 
@@ -58,6 +58,7 @@ ${SEGMENT_COLORS}${base ? '\n- pure white #FFFFFF: only the lower band of the wa
 Image 3 wins over these rules, and over the left to right order. First recognise in image 1 each building, wall and roof of image 2, by its openings, its materials and its place. Then:
 - a wall face or a roof that has a colour in image 3 gets exactly that same colour in image 1, wherever it stands in image 1;
 - a wall face or a roof that image 2 does not show gets one of the wall or roof colours that image 3 does not use;
+- two roofs or two walls that share a colour in image 3 keep it, even if they are at different heights;
 - a surface that is black in image 3 was left out by the owner: the same one is entirely black in image 1 too.
 ${SEGMENT_CHECK}`
 
