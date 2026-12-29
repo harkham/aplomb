@@ -10,6 +10,9 @@ export const projectDir = (id: string) => path.join(PROJECTS, id)
 export const filePath = (projectId: string, file: string) => path.join(projectDir(projectId), 'images', file)
 
 const projects = new Map<string, Project>()
+/** Quand chaque projet a été enregistré pour la dernière fois. La date du fichier suffit : rien à garder dans le projet. */
+const touched = new Map<string, number>()
+export const touchedAt = (p: Project) => touched.get(p.id) ?? p.createdAt
 
 /** Versions 1 et 2 : une façade n'avait qu'une image de travail, et les changements de cette image-là. */
 type OldView = View & Look & { baseId?: string | null; gauge?: Gauge & { root: string }; suggestedIds?: string[]; touched?: boolean }
@@ -158,12 +161,14 @@ for (const id of fs.readdirSync(PROJECTS)) {
     for (const job of [...p.renders, ...p.views.flatMap(jobsOf)]) if (isBusy(job.status)) Object.assign(job, { status: 'error', error: interrupted })
     for (const m of p.materials) makeOwn(m)
     projects.set(p.id, p)
+    touched.set(p.id, fs.statSync(file).mtimeMs)
   } catch (e) {
     console.error(`Projet illisible, ignoré : ${file}`, e)
   }
 }
 
-export const listProjects = () => [...projects.values()].sort((a, b) => b.createdAt - a.createdAt)
+/** Le dernier travaillé d'abord. */
+export const listProjects = () => [...projects.values()].sort((a, b) => touchedAt(b) - touchedAt(a))
 export const getProject = (id: string) => projects.get(id)
 
 export function createProject(name: string): Project {
@@ -193,11 +198,13 @@ export function save(p: Project): Project {
   const file = path.join(projectDir(p.id), 'projet.json')
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(p, null, 2))
   fs.renameSync(`${file}.tmp`, file)
+  touched.set(p.id, Date.now())
   return p
 }
 
 export function deleteProject(id: string) {
   if (!projects.delete(id)) return
+  touched.delete(id)
   fs.rmSync(projectDir(id), { recursive: true, force: true })
 }
 

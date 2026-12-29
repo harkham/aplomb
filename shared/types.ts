@@ -390,13 +390,31 @@ export interface Project {
   maquette?: Maquette
 }
 
+/** Un côté de la maison, tel que l'accueil le montre. */
+export interface SideSummary {
+  /** Id de la photo d'origine : c'est elle qu'on ouvre. */
+  root: string
+  /** Le nom du dossier. Vide pour une photo pas encore rangée. */
+  name: string
+  /** Adresse d'une petite image, à voir en attendant les autres. */
+  thumb: string
+  ratio: number
+  /** Adresses de l'image d'aujourd'hui et du projet, à compléter par « &mini=1 » ou « &moyen=1 ». Pas de projet : rien n'a changé. */
+  today: string
+  project: string | null
+  parts: { zone: Zone | 'element'; name: string }[]
+}
+
 export interface ProjectSummary {
   id: string
   name: string
-  createdAt: number
-  cover: string | null
+  /** Dernier enregistrement : l'accueil commence par le projet en cours. */
+  touchedAt: number
   photos: number
   scenes: number
+  /** Avis pas encore lus. */
+  news: number
+  sides: SideSummary[]
 }
 
 export interface CodexModel {

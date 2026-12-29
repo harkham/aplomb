@@ -10,6 +10,12 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 4. **Matériaux et consignes** : un catalogue de 32 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
 5. **Partager** : un lien à envoyer à la famille ou à un artisan, une présentation en un seul fichier à envoyer au client, des planches PDF A3, ou un ZIP de toutes les images.
 
+## L'accueil
+
+Le projet touché en dernier est en grand, avec une photo par côté de la maison (celles qui ont changé d'abord) et, dessous, ce qui y est posé. Un seul fil à plomb traverse la bande : à sa gauche la maison aujourd'hui, à sa droite le projet. On le tire à la souris, au doigt par ses étiquettes, ou avec les flèches du clavier ; on peut aussi faire défiler la bande, chaque photo change en passant dessous. Toucher une photo l'ouvre dans « Modifier ».
+
+Quand la maison a peu de dossiers, d'autres photos complètent la bande, jusqu'à quatre ; elle s'arrête à dix côtés. Les autres projets sont dessous, du plus récent au plus ancien, et « nouvel avis » signale ceux où quelqu'un a répondu à un lien partagé.
+
 ## L'écran « Modifier »
 
 Sur un ordinateur, tout tient dans l'écran, sans faire défiler la page :

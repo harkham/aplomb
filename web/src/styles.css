@@ -17,6 +17,7 @@
   --doux: #51616b;
   --ciel: #7fb2e0;
   --brume: #c3ced4;
+  --azur: #a9cfee;
   --pente: 27.5deg;
   --pierre: var(--ardoise);
   --enduit: var(--volet);
@@ -106,34 +107,82 @@ label, legend { font-weight: 600; }
 .count { min-width: 24px; padding: 1px 6px; border-radius: 4px; background: var(--ardoise-clair); color: #fff; font-size: 14px; text-align: center; }
 [aria-current] .count { background: var(--lichen); color: var(--ardoise); }
 
-/* Accueil : l'ardoise à gauche, les projets à droite */
-.home { display: grid; }
-.home-intro { display: grid; align-content: start; gap: 24px; padding: 88px 32px 56px; }
-.home-intro > * { width: 100%; max-width: 560px; }
-.home-intro > .quiet { width: auto; justify-self: start; }
-.home-intro .brand { position: relative; width: auto; justify-self: start; font-size: 44px; }
-/* Le fil du logo descend du haut de la page. */
-.home-intro .brand::before { content: ''; position: absolute; bottom: calc(100% - .16em); left: calc(.775em - 1px); width: 2px; height: 120px; background: var(--lichen); }
-.home.alone .home-intro { min-height: 100dvh; padding-inline: max(32px, calc(50vw - 280px)); }
-.home h1 { font-size: clamp(32px, 4.2vw, 46px); line-height: 1.1; }
-.home form { display: grid; gap: 8px; margin-top: 10px; }
-.home form .row, .add .row { flex-wrap: nowrap; }
-.home form button, .add button { flex: none; }
-.projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-content: start; gap: 36px 24px; padding: 40px 32px 80px; }
-@media (min-width: 1000px) {
-  .home { grid-template-columns: minmax(460px, 5fr) 8fr; }
-  .home.alone { grid-template-columns: 1fr; }
-  .home-intro { position: sticky; top: 0; align-self: start; min-height: 100vh; padding-inline: clamp(32px, 4.5vw, 72px); }
-  .home:not(.alone) h1 { font-size: 38px; }
-  .home:not(.alone) form .row { flex-wrap: wrap; }
-  .projects { padding: 88px clamp(32px, 4vw, 64px); }
+/*
+ * Accueil : le projet en cours en grand, sous un ciel clair, puis les autres.
+ * Les photos se suivent sur une bande, coupée par un seul fil : aujourd'hui à sa gauche, le projet à sa droite.
+ */
+.home { --marge: 24px; min-height: calc(100dvh - var(--barre)); background: var(--papier); }
+/* Le temps de lire la liste */
+.home:empty { background: var(--azur); }
+.topbar .brand + .quiet { margin-left: auto; }
+.latest { --h: clamp(250px, calc(100dvh - var(--barre) - 268px), 640px); padding-block: 32px 28px; background: linear-gradient(var(--azur) calc(100% - 250px), var(--papier) calc(100% - 250px)); }
+.many .latest { --h: clamp(250px, calc(100dvh - var(--barre) - 340px), 600px); }
+.latest-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 40px; padding: 0 var(--marge) 24px; }
+.latest-head > div { min-width: 0; }
+.latest-head :is(h1, h2) { font-size: clamp(34px, 4.4vw, 60px); line-height: 1.04; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.latest-head h1 { max-width: 17em; font-size: clamp(32px, 3.6vw, 48px); }
+.latest-head .primary { min-height: 52px; padding-inline: 24px; font-size: 18px; }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 4px; }
+.facts .quiet { min-height: 36px; font-size: 15px; }
+.new-project { display: grid; gap: 8px; }
+.new-project .row, .add .row { flex-wrap: nowrap; }
+.new-project button, .add button { flex: none; }
+.latest-head .new-project { flex: 0 0 min(100%, 460px); }
+.latest-head .new-project .primary { min-height: 47px; padding-inline: 18px; font-size: 16px; }
+
+.strip-photos { position: relative; overflow: hidden; }
+.strip-photos > ul { display: flex; gap: 16px; padding-inline: var(--marge); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.strip-photos > ul::-webkit-scrollbar { display: none; }
+.strip-photos li { flex: none; }
+.strip-photos li > * { display: grid; justify-items: start; gap: 2px; width: min-content; color: inherit; text-decoration: none; }
+.strip-photos strong { margin-top: 12px; font: 600 20px/1.25 var(--titre); }
+.strip-photos a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.strip-photos a:focus-visible { outline-offset: -3px; }
+.parts { display: flex; flex-wrap: wrap; gap: 0 18px; color: var(--doux); font-size: 16px; }
+.parts > span { display: flex; align-items: center; }
+.duo { position: relative; display: block; overflow: hidden; border-radius: 3px; background: #cbd4d8 center / cover; }
+.duo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.duo.changed .today { clip-path: inset(0 calc(100% - var(--x)) 0 0); }
+.strip-photos .duo { --x: 100%; height: var(--h); width: calc(var(--h) * var(--ratio)); max-width: calc(100vw - 2 * var(--marge)); }
+/* Les étiquettes épousent le fil et ont la pente des jambes du A. C'est aussi par là qu'on l'attrape. */
+.fil { position: absolute; top: 0; left: var(--fil); width: 0; height: var(--h); cursor: ew-resize; touch-action: none; user-select: none; }
+.fil::before { content: ''; position: absolute; top: 0; bottom: 41px; left: -1.5px; width: 3px; background: var(--lichen); box-shadow: 0 0 2px rgb(32 44 53 / .9); }
+.fil::after { content: ''; position: absolute; inset: 0 -16px; }
+.fil span { position: absolute; top: 0; padding: 7px 14px 9px; color: #fff; font-weight: 600; font-size: 16px; line-height: 1.3; white-space: nowrap; }
+.fil span:first-child { right: 0; padding-left: 34px; background: var(--ardoise); clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%); }
+.fil span:nth-child(2) { left: 0; padding-right: 34px; background: var(--volet); clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 100%, 0 100%); }
+.fil svg { --swing: 0deg; filter: drop-shadow(0 0 1px rgb(32 44 53 / .9)); position: absolute; bottom: -14px; left: -14px; overflow: visible; transform-origin: 50% 0; transform: rotate(var(--swing)); transition: transform .5s cubic-bezier(.3, 1.9, .5, 1); }
+.fil:focus-visible { outline: none; }
+.fil:focus-visible .thread { stroke: #fff; stroke-width: 1.6; paint-order: stroke; }
+.band-arrow { position: absolute; top: calc(var(--h) / 2); right: 16px; width: 48px; height: 48px; padding: 0; border: 0; background: #fff; translate: 0 -50%; box-shadow: 0 0 0 1px rgb(32 44 53 / .25); }
+.band-arrow:hover { background: var(--zinc); }
+.band-arrow.back { right: auto; left: 16px; rotate: 180deg; translate: 0 -50%; }
+/* Au doigt, la bande se fait glisser. */
+@media (hover: none), (max-width: 860px) { .band-arrow { display: none; } }
+.strip-photos .add-photos { place-content: center; justify-items: center; gap: 6px; width: calc(var(--h) * 4 / 3); max-width: calc(100vw - 2 * var(--marge)); height: var(--h); padding: 24px; border: 2px dashed var(--ardoise-clair); border-radius: 6px; background: var(--papier); text-align: center; }
+.strip-photos .add-photos:hover { background: #fff; }
+/* Sans aucune photo, l'invitation prend toute la place. */
+.strip-photos li:only-child:has(.add-photos) { flex: 1; }
+.strip-photos li:only-child > .add-photos { width: 100%; }
+.add-photos .mark { width: 84px; height: 84px; margin: 0; }
+.add-photos span { max-width: 26em; color: var(--doux); }
+
+.others { padding: 40px var(--marge) 80px; background: var(--papier); }
+.others > h2 { margin-bottom: 20px; font-size: 28px; }
+.others > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 32px 24px; }
+.others li > a { display: grid; gap: 12px; color: inherit; text-decoration: none; font: 600 21px/1.2 var(--titre); }
+.others a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.others .facts { justify-content: space-between; color: var(--doux); }
+.others .facts mark { margin-right: auto; }
+.others .facts .quiet:not(.danger) { color: var(--doux); }
+.others :is(.duo, .nocover) { --x: 50%; width: 100%; aspect-ratio: 4 / 3; }
+.split-line { position: absolute; top: 0; bottom: 0; left: calc(var(--x) - 1.5px); width: 3px; background: var(--lichen); box-shadow: 0 0 0 1px rgb(32 44 53 / .55); }
+@media (prefers-reduced-motion: no-preference) {
+  .others a:not(:hover) .split-line { transition: left .35s; }
+  .others a:not(:hover) .today { transition: clip-path .35s; }
 }
-.projects a { display: grid; gap: 10px; color: inherit; text-decoration: none; font: 600 20px/1.2 var(--titre); }
-.projects a:hover strong { text-decoration: underline; }
-.projects img, .nocover { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; background: #cbd4d8; }
-.nocover { --pierre: #b3c0c6; --enduit: #a6b9c8; --lichen: #dcc68f; display: grid; place-items: center; }
+.nocover { --pierre: #b3c0c6; --enduit: #a6b9c8; --lichen: #dcc68f; display: grid; place-items: center; border-radius: 3px; background: var(--zinc); }
 .nocover .mark { width: 38%; height: auto; margin: 0; }
-.meta { display: flex; justify-content: space-between; align-items: center; color: var(--doux); }
 
 /* Dépôt de photos */
 .dropzone {
@@ -828,9 +877,14 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .topbar .title-input { order: 1; flex: 1 1 100%; }
   .topbar > .quiet { margin-left: auto; }
   .topbar nav { width: calc(100% + 32px); margin-inline: -16px; padding-inline: 4px; }
-  .home form .row, .add .row { flex-wrap: wrap; }
-  .home-intro { padding-inline: 16px; }
-  .projects { padding: 32px 16px 64px; }
+  .new-project .row, .add .row { flex-wrap: wrap; }
+  .home { --marge: 16px; }
+  .latest, .many .latest { --h: min(63vw, 52dvh); padding-top: 24px; }
+  .latest-head { padding-bottom: 20px; }
+  .latest-head .button { width: 100%; }
+  .strip-photos > ul { gap: 12px; scroll-snap-type: x proximity; scroll-padding-inline: var(--marge); }
+  .strip-photos li { scroll-snap-align: start; }
+  .others { padding-block: 32px 64px; }
   .topbar .brand { font-size: 20px; }
   .topbar nav { justify-content: space-between; }
   .topbar nav a { gap: 5px; padding: 8px 6px; font-size: 15px; }
