@@ -150,12 +150,15 @@ export function GiveSame({ project: p, from, act, onClose }: { project: Project;
 }
 
 /** Pendant qu'Aplomb reprend les changements : où il en est. */
-export function copyStep(p: Project, a: Angle): { label: string; startedAt?: number } {
+export function copyStep(p: Project, a: Angle): { label: string; startedAt?: number; expected?: number } {
   const layer = layerOf(a.view, todayOf(a.base))
   if (!layer?.file) return { label: 'Aplomb repère les mêmes zones sur cette photo', startedAt: layer?.startedAt }
   const busy = p.renders.filter((r) => r.like && isBusy(r.status) && rootOf(r.base) === a.root)
   const placing = a.view.retouches.find((r) => r.like && isBusy(r.status) && rootOf(r.from) === a.root)
   const startedAt = busy.find((r) => r.startedAt)?.startedAt ?? placing?.startedAt ?? (busy.length ? undefined : a.work.copy?.startedAt)
+  const looking = a.work.copy?.looking
+  // Une simple question, bien plus courte qu'une image.
+  if (!busy.length && looking) return { label: `Aplomb cherche où placer : ${looking.name}`, startedAt: looking.startedAt, expected: 15 }
   if (!busy.length) return { label: placing?.element ? `Aplomb place : ${placing.element.name}` : 'Aplomb reprend les changements', startedAt }
   return { label: busy.length > 1 ? `Aplomb pose les mêmes matériaux, encore ${busy.length}` : `Aplomb pose le même matériau sur ${ZONE_INFO[busy[0].zone].the}`, startedAt }
 }
@@ -168,9 +171,10 @@ export function CopyNote({ project: p, angle: a, act }: { project: Project; angl
   if (copy.status === 'error') {
     return (
       <div className="error">
-        <p>Les changements n'ont pas été repris : {copy.error}</p>
+        <p>{copy.before ? 'Il manque une partie des changements.' : "Les changements n'ont pas été repris."} {copy.error}</p>
         {angleOf(p, copy.from) && <button type="button" onClick={() => act('POST', `/photos/${copy.from}/copy`, { to: [a.root] })}>Relancer</button>}
-        <button type="button" className="quiet" onClick={undo}>Retirer</button>
+        {copy.before && <button type="button" className="quiet" onClick={() => act('POST', `/photos/${a.root}/copy/seen`)}>Garder ainsi</button>}
+        <button type="button" className="quiet" onClick={undo}>{copy.before ? 'Revenir comme avant' : 'Retirer'}</button>
       </div>
     )
   }

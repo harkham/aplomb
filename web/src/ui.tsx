@@ -163,15 +163,23 @@ export function useElapsed(startedAt?: number) {
   return startedAt ? Math.max(0, Math.round((now - startedAt) / 1000)) : 0
 }
 
-export function Working({ startedAt, label, expected = 60 }: { startedAt?: number; label: string; expected?: number }) {
+/** `onStop` : le bouton reste sous les yeux, avec le temps qui passe, même en plein écran. */
+export function Working({ startedAt, label, expected = 60, onStop }: { startedAt?: number; label: string; expected?: number; onStop: () => Promise<unknown> }) {
   const s = useElapsed(startedAt)
+  const [stopping, setStopping] = useState(false)
+  const stop = async () => {
+    setStopping(true)
+    await onStop()
+    setStopping(false)
+  }
   const detail = !startedAt
     ? 'En attente de son tour'
-    : s < expected ? `${s} s, il faut environ ${expected} s` : `${s} s, c'est un peu plus long que d'habitude`
+    : s < expected ? `${s} s, il faut environ ${expected} s` : `${s} s, c'est plus long que d'habitude. Sans réponse, Aplomb arrêtera tout seul.`
   return (
     <div className="working" role="status">
       <Mark className="mark building" built={startedAt ? (s + 1) / expected : 0} />
       <p><strong>{label}</strong><span>{detail}</span></p>
+      <button type="button" disabled={stopping} onClick={stop}>Annuler</button>
     </div>
   )
 }

@@ -313,11 +313,11 @@ function Stage({ project: p, angle, zone, look, live, act, onZones, onGive, onCo
     worked.current = doing
   }, [doing])
 
-  const step = copying ? copyStep(p, angle)
+  const step: { label: string; startedAt?: number; expected?: number } = copying ? copyStep(p, angle)
     : waiting ? { startedAt: waiting.startedAt, label: waiting.correction ? 'Aplomb corrige le rendu' : `Aplomb refait ${ZONE_INFO[waiting.zone].the}` }
     : retouching ? { startedAt: retouching.startedAt, label: retouching.element ? `Aplomb intègre : ${retouching.element.name}` : retouching.target ? "Aplomb retouche l'endroit encadré" : 'Aplomb retouche la photo' }
     : { startedAt: layer?.startedAt, label: 'Aplomb repère les murs, la toiture, les ouvertures et le sol' }
-  const stop = copying ? `${path}/copy` : waiting ? `/renders/${waiting.id}` : retouching ? `${path}/retouches/${retouching.id}` : ''
+  const stop = copying ? `${path}/copy` : waiting ? `/renders/${waiting.id}` : retouching ? `${path}/retouches/${retouching.id}` : `${path}/layer/detect`
 
   return (
     <>
@@ -338,7 +338,7 @@ function Stage({ project: p, angle, zone, look, live, act, onZones, onGive, onCo
               {doing === 'retouche' && retouching?.from.id === base.id && retouching.target?.map((b, i) => (
                 <i key={i} className="target" style={{ left: `${b.x0 * 100}%`, top: `${b.y0 * 100}%`, width: `${(b.x1 - b.x0) * 100}%`, height: `${(b.y1 - b.y0) * 100}%` }} />
               ))}
-              <Working startedAt={step.startedAt} expected={expected} label={step.label} />
+              <Working startedAt={step.startedAt} expected={step.expected ?? expected} label={step.label} onStop={() => act('DELETE', stop)} />
               {expand}
             </div>
           )
@@ -363,7 +363,6 @@ function Stage({ project: p, angle, zone, look, live, act, onZones, onGive, onCo
       {doing && (
         <div className="caption">
           <p>{doing === 'retouche' && retouching?.target ? "Si le cadre n'est pas au bon endroit, annulez, puis montrez l'endroit sur la photo." : doing === 'reprise' ? 'Il faut deux ou trois minutes. Vous pouvez ouvrir une autre photo en attendant.' : 'Vous pouvez continuer ailleurs, le résultat apparaîtra ici.'}</p>
-          {stop && <button type="button" className="quiet" onClick={() => act('DELETE', stop)}>Annuler</button>}
         </div>
       )}
 

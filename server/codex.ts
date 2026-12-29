@@ -8,7 +8,11 @@ import { settings } from './settings.ts'
 
 const BIN = process.env.CODEX_BIN ?? 'codex'
 const CODEX_HOME = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex')
-const TIMEOUT = 8 * 60_000
+/**
+ * Une image prend de 35 à 71 secondes (20 mesurées en décembre 2026). Bien au-delà, la connexion est restée muette : une question
+ * sans réponse après six minutes en a reçu une en treize secondes, une fois reposée. CODEX_LIMIT, en secondes, laisse plus de temps.
+ */
+const LIMIT = (Number(process.env.CODEX_LIMIT) || 120) * 1000
 const PARALLEL = 3
 const SIGN_IN = process.env.APLOMB_URL ? 'Depuis votre ordinateur, lancez deploy/connect-codex.sh (ou, avec Docker, « docker compose exec aplomb codex login --device-auth »)' : 'Lancez « codex login » dans un terminal'
 
@@ -32,6 +36,9 @@ export interface CodexResult {
   text: string
   image: Buffer | null
 }
+
+/** Rien n'est venu dans le temps prévu. */
+export class NoAnswer extends Error {}
 
 let active = 0
 const waiting: (() => void)[] = []
@@ -62,17 +69,28 @@ interface Request {
 }
 
 /**
+ * Une demande ne dure jamais plus de LIMIT, second essai compris. Une question ne coûte presque rien : on la repose à mi-temps.
+ * Une image pèse sur le quota, même arrêtée en route : la redemander reste un choix de l'utilisateur.
+ *
  * Le petit modèle répond parfois « ok » sans avoir rien dessiné, et recommence si on lui repose la même question. On redemande
  * donc une fois, à celui qui a meilleur œil. La première réponse n'a presque rien coûté : c'est l'image qui pèse.
  */
 export const askCodex = (req: Request) => slot(req.signal, req.onStart, async () => {
-  const first = await exec(req)
-  if (first.image || req.look) return first
+  if (req.look) {
+    return exec(req, LIMIT / 2).catch((e: Error) => {
+      if (!(e instanceof NoAnswer)) throw e
+      console.error('[codex] question sans réponse, on la repose.')
+      return exec(req, LIMIT / 2)
+    })
+  }
+  const end = Date.now() + LIMIT
+  const first = await exec(req, LIMIT)
+  if (first.image) return first
   console.error('[codex] aucune image, on redemande. Réponse :', first.text)
-  return exec({ ...req, look: true, prompt: `You must call the image_gen tool before answering: an answer without an image is useless.\n\n${req.prompt}` })
+  return exec({ ...req, look: true, prompt: `You must call the image_gen tool before answering: an answer without an image is useless.\n\n${req.prompt}` }, Math.max(1000, end - Date.now()))
 })
 
-async function exec({ prompt, images, schema, look, signal }: Request): Promise<CodexResult> {
+async function exec({ prompt, images, schema, look, signal }: Request, limit: number): Promise<CodexResult> {
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'aplomb-codex-'))
   const model = await chosenModel(look)
   let threadId = ''
@@ -98,7 +116,7 @@ async function exec({ prompt, images, schema, look, signal }: Request): Promise<
     }
 
     const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
-      const child = spawn(BIN, args, { cwd, signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT)]) })
+      const child = spawn(BIN, args, { cwd, signal: AbortSignal.any([signal, AbortSignal.timeout(limit)]) })
       let buffer = ''
       let stderr = ''
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
@@ -124,7 +142,7 @@ async function exec({ prompt, images, schema, look, signal }: Request): Promise<
     // L'image peut être prête alors que la fin de la réponse s'est perdue : elle est déjà décomptée du quota, on la garde.
     const image = threadId && !signal.aborted ? await takeImage(threadId) : null
     if (image) return { text: '', image }
-    if (err.name === 'AbortError' && !signal.aborted) throw new Error("Pas de réponse au bout de 8 minutes. Relancez.")
+    if (err.name === 'AbortError' && !signal.aborted) throw new NoAnswer(`Codex n'a pas répondu en ${LIMIT / 1000} secondes, Aplomb a arrêté d'attendre. Relancez.`)
     if (err.code === 'ENOENT') throw new Error("Codex n'est pas installé sur cet ordinateur.")
     throw e
   } finally {

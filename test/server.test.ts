@@ -14,7 +14,8 @@ import { CODE_STEP, isBusy, zoneCode, type Layer, type Project } from '../shared
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
 /**
  * Paints `map.png`, or the map it is told to follow, whatever the photo. As the real one sometimes does, its first answer
- * has no picture, and it reports a lost connection before it ends well.
+ * has no picture, and it reports a lost connection before it ends well. The file `silent` holds how many calls stay without
+ * an answer, and `pids` the process of each of those.
  */
 const codex = path.join(data, 'codex')
 let server: ChildProcess
@@ -31,7 +32,7 @@ const freePort = () => new Promise<number>((resolve) => {
 async function start() {
   server = spawn(process.execPath, ['server/index.ts'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { PATH: process.env.PATH, HOME: data, APLOMB_DATA: data, PORT: String(port), CODEX_BIN: codex, CODEX_HOME: data },
+    env: { PATH: process.env.PATH, HOME: data, APLOMB_DATA: data, PORT: String(port), CODEX_BIN: codex, CODEX_HOME: data, CODEX_LIMIT: '3' },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
   for (let i = 0; i < 100; i++) {
@@ -71,11 +72,19 @@ process.stdin.resume().on('end', () => {
   const calls = path.join(home, 'calls'), n = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').length : 0
   const images = args.filter((a, i) => args[i - 1] === '--image'), id = 'thread-' + n
   fs.appendFileSync(calls, String(images.length))
+  const silent = path.join(home, 'silent'), left = fs.existsSync(silent) ? Number(fs.readFileSync(silent, 'utf8')) : 0
+  if (left) {
+    fs.writeFileSync(silent, String(left - 1))
+    fs.appendFileSync(path.join(home, 'pids'), process.pid + ' ')
+    return setInterval(() => {}, 1000)
+  }
   if (n) {
     fs.mkdirSync(path.join(home, 'generated_images', id), { recursive: true })
     fs.copyFileSync(images[2] ?? path.join(home, 'map.png'), path.join(home, 'generated_images', id, 'a.png'))
   }
-  for (const e of [{ type: 'thread.started', thread_id: id }, { type: 'error', message: 'Reconnecting... 1/5' }, { type: 'item.completed', item: { type: 'agent_message', text: '{"libelle":"ok"}' } }, { type: 'turn.completed' }]) console.log(JSON.stringify(e))
+  // Asked where an element goes on another photo, it does not see it there.
+  const corner = { x: 0, y: 0 }, answer = JSON.stringify({ libelle: 'ok', visible: false, haut_gauche: corner, haut_droit: corner, bas_droit: corner, bas_gauche: corner })
+  for (const e of [{ type: 'thread.started', thread_id: id }, { type: 'error', message: 'Reconnecting... 1/5' }, { type: 'item.completed', item: { type: 'agent_message', text: answer } }, { type: 'turn.completed' }]) console.log(JSON.stringify(e))
 })
 `, { mode: 0o755 })
   port = await freePort()
@@ -197,4 +206,80 @@ test('walls are told apart, and one left as it is stays so on the next photo of 
   assert.ok(at(second.pans, 100, 350), 'the wall is still known')
   assert.equal(codeOf(second.pans, at(second.pans, 100, 350)), 0, 'and left as it is')
   assert.equal(fs.readFileSync(path.join(data, 'calls'), 'utf8'), '113', 'one image, asked again, then the photo with its model and its map')
+})
+
+/** The next calls to Codex stay without an answer. */
+const silence = (calls: number) => fs.writeFileSync(path.join(data, 'silent'), String(calls))
+const callCount = () => fs.readFileSync(path.join(data, 'calls'), 'utf8').length
+const until = async (id: string, ready: (p: Project) => boolean) => {
+  for (let i = 0; i < 100; i++) {
+    const p = await call('GET', `/projects/${id}`)
+    if (ready(p)) return p
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw new Error('Still waiting after 10 seconds.')
+}
+const layersOf = (p: Project) => p.views.flatMap((v) => v.layers)
+const allWall = async () => {
+  const wall = zoneCode('mur') * CODE_STEP
+  const zones = new FormData()
+  zones.set('calque', new File([new Uint8Array(await sharp({ create: { width: 900, height: 600, channels: 3, background: { r: wall, g: wall, b: wall } } }).png().toBuffer())], 'zones.png'))
+  return zones
+}
+
+test('a search for zones can be stopped, and Codex stops with it', async () => {
+  const { id } = await call('POST', '/projects', { name: 'House' })
+  const root = (await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))).photos[0].id
+  silence(1)
+  await call('POST', `/projects/${id}/photos/${root}/layer/detect`)
+  await until(id, () => fs.readFileSync(path.join(data, 'silent'), 'utf8') === '0' && fs.existsSync(path.join(data, 'pids')))
+  const pid = Number(fs.readFileSync(path.join(data, 'pids'), 'utf8').trim().split(' ').at(-1))
+  process.kill(pid, 0)
+  assert.deepEqual(layersOf(await call('DELETE', `/projects/${id}/photos/${root}/layer/detect`)), [])
+  await until(id, () => { try { process.kill(pid, 0); return false } catch { return true } })
+})
+
+test('an image that never comes is given up, without asking for another one', async () => {
+  const { id } = await call('POST', '/projects', { name: 'House' })
+  const root = (await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))).photos[0].id
+  silence(1)
+  const before = callCount()
+  await call('POST', `/projects/${id}/photos/${root}/layer/detect`)
+  const [layer] = layersOf(await until(id, (p) => !isBusy(layersOf(p)[0].status)))
+  assert.equal(layer.status, 'error')
+  assert.match(layer.error!, /3 secondes/)
+  assert.equal(callCount() - before, 1)
+})
+
+test('a question without an answer is asked again, then the copy can be resumed or undone', async () => {
+  const { id } = await call('POST', '/projects', { name: 'House' })
+  const [a, b] = [(await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))).photos[0].id, (await call('POST', `/projects/${id}/photos`, await photo('b.jpg'))).photos[1].id]
+  for (const root of [a, b]) await call('PUT', `/projects/${id}/photos/${root}/layer`, await allWall())
+  const material = (await call('POST', `/projects/${id}/materials`, { surface: 'element', name: 'Door' })).materials[0].id
+  const quad = [{ x: 0.4, y: 0.4 }, { x: 0.6, y: 0.4 }, { x: 0.6, y: 0.8 }, { x: 0.4, y: 0.8 }]
+  await call('POST', `/projects/${id}/photos/${a}/elements`, { materialId: material, quad, w: 1, h: 2 })
+  const placed = await until(id, (p) => !isBusy(p.views[0].retouches[0].status))
+  assert.equal(placed.views[0].retouches[0].status, 'done', placed.views[0].retouches[0].error)
+  for (const [root, to] of [[a, '#1b588f'], [b, '#e3b23c']]) await call('PATCH', `/projects/${id}/photos/${root}`, { tints: { mur: { to, name: to } } })
+
+  const copyOf = (p: Project) => p.views[0].works[b].copy!
+  const copy = async () => {
+    await call('POST', `/projects/${id}/photos/${a}/copy`, { to: [b] })
+    return until(id, (p) => !isBusy(copyOf(p).status))
+  }
+  silence(2)
+  let before = callCount()
+  let p = await copy()
+  assert.equal(callCount() - before, 2, 'asked twice, then given up')
+  assert.equal(copyOf(p).status, 'error')
+  assert.match(copyOf(p).error!, /« Door » .*3 secondes/)
+  assert.equal(p.views[0].works[b].tints?.mur?.to, '#1b588f', 'what could be copied stays')
+
+  silence(1)
+  before = callCount()
+  p = await copy()
+  assert.equal(callCount() - before, 2, 'the second question gets its answer')
+  assert.deepEqual([copyOf(p).status, copyOf(p).skipped], ['done', ['Door']])
+  p = await call('DELETE', `/projects/${id}/photos/${b}/copy`)
+  assert.equal(p.views[0].works[b].tints?.mur?.to, '#e3b23c', 'back to what it was before the first try')
 })
