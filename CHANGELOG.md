@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/harkham/aplomb/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* **edit:** give each building its own material ([ce3654c](https://github.com/harkham/aplomb/commit/ce3654cca55896dfa76a46259c935bfb8d4d10a9))
+* **home:** keep a daily copy of each project, and a trash ([ef7f9fc](https://github.com/harkham/aplomb/commit/ef7f9fcf994396ef226c6d765c68fc4826696d48))
+* **town-hall:** say when the photos changed since the file was prepared ([903c9fe](https://github.com/harkham/aplomb/commit/903c9fec5790992aa1edc5ffcbf74a59ee66f327))
+
+
+### Fixes
+
+* **prices:** price a metal roof that imitates tiles as metal ([e63ebf3](https://github.com/harkham/aplomb/commit/e63ebf323329c6cb2a02c0140e97b6fe44711efc))
+
 ## [0.6.0](https://github.com/harkham/aplomb/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 
