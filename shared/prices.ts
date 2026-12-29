@@ -20,10 +20,11 @@ const USUAL: Record<Surface, [RegExp, [low: number, high: number] | null][]> = {
   ],
   toit: [
     [/fibres?[ -]ciment/i, null],
+    // Avant l'ardoise et la tuile, que ces plaques imitent souvent : « bac acier imitation tuile ».
+    [/bac acier|t[ôo]les?(?!\p{L})|(plaque|panneau|tuile)[sx]? (en |d')?(m[ée]tal|acier)/iu, [30, 130]],
     [/ardoise/i, [110, 220]],
     [/tuile/i, [75, 150]],
     [/zinc/i, [120, 200]],
-    [/bac acier/i, [30, 130]],
   ],
   menuiserie: [[/peinture/i, [17, 40]]],
   sol: [],
