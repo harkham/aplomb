@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { codeOf, type Pans } from '../../shared/pans.ts'
-import { anglesOf, areaOf, isBusy, layerOf, roundArea, ZONE_INFO, zoneCode, ZONES, type Angle, type Layer, type Picture, type Project, type Scale } from '../../shared/types.ts'
+import { anglesOf, areaOf, isBusy, layerOf, roundArea, ZONE_INFO, zoneCode, ZONES, type Angle, type Layer, type Picture, type Project, type Scale, type Zone } from '../../shared/types.ts'
 import { src, type Act } from './api.ts'
 import { Still } from './Compare.tsx'
 import { loadPans, panAt, tint, toPng } from './mask.ts'
@@ -17,7 +17,7 @@ const LEAVE = 'Laisser tel quel'
  * Les zones en couleurs sur la photo. On touche un mur, un toit ou une porte, et on dit ce qu'il faut en faire. Chaque choix
  * est enregistré aussitôt : rien à ouvrir, rien à valider.
  */
-export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone }: {
+export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone, onMaterial }: {
   project: Project
   angle: Angle
   act: Act
@@ -26,6 +26,8 @@ export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone }
   side: HTMLElement | 'under' | null
   onEdit: (tool: Tool) => void
   onDone: () => void
+  /** Aller choisir le matériau de cette partie-là. */
+  onMaterial: (zone: Zone, pan: number) => void
 }) {
   const { view, root, base } = angle
   const layer = layerOf(view, base)!
@@ -93,7 +95,7 @@ export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone }
     <div className="pan-bar">
       <div className="pan-choice" ref={bar} aria-live="polite">{now === undefined
         ? <p>{missed ? 'Aplomb ne connaît rien à cet endroit. Pour l’ajouter, utilisez « Dessiner ».' : 'Touchez un mur, un toit ou une porte pour dire ce que c’est, ou pour le laisser tel quel. Ce qui est hachuré ne changera pas.'}</p>
-        : <><p><strong>{now ? ZONE_INFO[ZONES[now - 1]].name : 'Laissé tel quel'}</strong>{now ? 'Cette partie recevra le matériau choisi.' : 'Cette partie gardera son aspect d’aujourd’hui.'}</p><Paints paints={PAINTS} erase={LEAVE} value={now} onPick={choose} /></>}</div>
+        : <><p><strong>{now ? ZONE_INFO[ZONES[now - 1]].name : 'Laissé tel quel'}</strong>{now ? 'Cette partie recevra le matériau choisi.' : 'Cette partie gardera son aspect d’aujourd’hui.'}</p><Paints paints={PAINTS} erase={LEAVE} value={now} onPick={choose} />{!!now && <button type="button" className="quiet" onClick={() => onMaterial(ZONES[now - 1], chosen)}>Choisir son matériau</button>}</>}</div>
       <button type="button" className="primary" onClick={onDone}>C'est bon</button>
       <div className="row">
         <button type="button" onClick={() => edit('couper')}>Séparer en deux</button>

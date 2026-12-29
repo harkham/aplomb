@@ -50,10 +50,10 @@ const round = (n: number) => {
 }
 
 /** La surface qui compte pour cette partie. Une peinture ne couvre ni les vitres, ni les cadres d'une autre couleur. */
-export function amountOf(layer: Layer | undefined, base: Picture, { zone, name, tint }: Pick<Part, 'zone' | 'name' | 'tint'>): number | null {
+export function amountOf(layer: Layer | undefined, base: Picture, { zone, name, tint, pans }: Pick<Part, 'zone' | 'name' | 'tint' | 'pans'>): number | null {
   // Une couleur choisie sur la photo : on ne sait pas ce qu'elle couvre.
   if (tint?.from) return null
-  const m2 = areaOf(layer, base, zone)
+  const m2 = areaOf(layer, base, zone, pans)
   return m2 && zone === 'menuiserie' && /^peinture/i.test(name) ? m2 * (layer?.auto?.paint ?? 1) : m2
 }
 

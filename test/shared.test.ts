@@ -4,12 +4,13 @@ import { test } from 'node:test'
 import { maquette } from '../examples/maison-3d.ts'
 import { CATALOG } from '../shared/catalog.ts'
 import { offset, shift } from '../shared/geo.ts'
+import { carry, finishOf, isMixed, paint, put, tidy } from '../shared/looks.ts'
 import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts'
 import { codeOf, copyPans, emptyPans, encircle, fromPixels, insidePolygon, level, pansOfCodes, remember, snap, split, toPixels, upright } from '../shared/pans.ts'
 import { apply, invert, isClean, nearestPoint, plane, type Quad } from '../shared/plan.ts'
 import { totalOf, usualPrice } from '../shared/prices.ts'
 import { markOf } from '../shared/spot.ts'
-import { CODE_STEP, zoneCode } from '../shared/types.ts'
+import { areaOf, CODE_STEP, whereOf, zoneCode, type Layer, type Look, type Pan, type Picture } from '../shared/types.ts'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not close to ${b}`)
 
@@ -212,4 +213,50 @@ test('on the photo, a loop shows what it surrounds, a line what it follows, and 
   assert.equal(markOf([{ x: 0.2, y: 0.3 }, { x: 0.8, y: 0.35 }], ratio)?.closed, false)
   assert.equal(markOf([{ x: 0.2, y: 0.3 }], ratio), null)
   assert.equal(markOf([{ x: 0.2, y: 0.3 }, { x: 0.203, y: 0.302 }], ratio), null, 'the hand only shook')
+})
+
+const roofs = (...shares: number[]): Layer => ({
+  id: 'zones', pictureId: 'photo', status: 'done', file: 'zones.png', shares: { toit: shares.reduce((a, b) => a + b, 0) },
+  pans: shares.map((share, i): Pan => ({ id: i + 1, zone: 'toit', share, x: (i + 0.5) / shares.length, y: 0.3 })),
+})
+
+test('a finish goes on the whole roof or on one building, and is written only where it differs', () => {
+  const layer = roofs(0.4, 0.2, 0.1)
+  const slate = put({ picks: { mur: 'lime' } }, layer, 'toit', undefined, { pick: 'slate' })
+  assert.deepEqual(slate, { picks: { mur: 'lime', toit: 'slate' }, tints: {}, own: {} })
+  const mixed = put(slate, layer, 'toit', 2, { pick: 'metal' })
+  assert.deepEqual([mixed.picks.toit, mixed.own], ['slate', { 2: { zone: 'toit', pick: 'metal' } }])
+  assert.ok(isMixed(mixed, layer, 'toit') && !isMixed(slate, layer, 'toit'))
+  assert.deepEqual(put(mixed, layer, 'toit', 2, { pick: 'slate' }).own, {}, 'the same everywhere again')
+  assert.deepEqual(put(mixed, layer, 'toit', undefined, {}), { picks: { mur: 'lime' }, tints: {}, own: {} }, 'everything as today')
+
+  const blue = { to: '#1b588f', name: 'Blue' }
+  const painted = paint(mixed, layer, 'toit', undefined, blue)
+  assert.deepEqual([finishOf(painted, 'toit', 1), finishOf(painted, 'toit', 2)], [{ pick: 'slate', tint: blue }, { pick: 'metal', tint: blue }], 'each building keeps its material')
+
+  // Once every building has its own finish, the most present one stands for the roof.
+  const each = [1, 2, 3].reduce<Required<Look>>((look, id) => put(look, layer, 'toit', id, { pick: id === 1 ? 'zinc' : 'tile' }), slate)
+  assert.deepEqual([each.picks.toit, each.own], ['zinc', { 2: { zone: 'toit', pick: 'tile' }, 3: { zone: 'toit', pick: 'tile' } }])
+  assert.deepEqual(carry(each.own, new Map([[7, 2], [8, 1]])), { 7: { zone: 'toit', pick: 'tile' } })
+  assert.deepEqual(tidy({ picks: {}, own: { 9: { zone: 'toit', pick: 'tile' }, 1: { zone: 'mur', pick: 'lime' } } }, layer.pans).own, {}, 'no such roof')
+})
+
+test('a building is named by where it stands on the photo', () => {
+  assert.equal(whereOf(roofs(0.2, 0.2), 'toit', [2]), 'à droite')
+  assert.equal(whereOf(roofs(0.2, 0.2, 0.2), 'toit', [2]), 'au milieu')
+  const five = roofs(0.1, 0.1, 0.1, 0.1, 0.1)
+  assert.deepEqual([[1], [2], [5]].map((ids) => whereOf(five, 'toit', ids)), ['tout à gauche', '2e en partant de la gauche', 'tout à droite'])
+  assert.equal(whereOf(five, 'toit', [1, 2, 4]), 'presque partout')
+  const crumb = roofs(0.2, 0.2, 0.001)
+  crumb.pans![2].off = true
+  assert.equal(whereOf(crumb, 'toit', [2]), 'à droite', 'a crumb left as it is does not count')
+})
+
+test('one building is measured on its own', () => {
+  const photo = { id: 'photo', width: 1000, height: 1000 } as Picture
+  const layer = { ...roofs(0.3, 0.1), auto: { key: '', areas: { toit: 80 }, pans: { 1: 62, 2: 18 }, paint: 1, guess: true } } as Layer
+  assert.deepEqual([areaOf(layer, photo, 'toit'), areaOf(layer, photo, 'toit', [2])], [80, 18])
+  // A length drawn by hand: 100 pixels are one meter, and a slope of 30° is twice as large as it looks from the front.
+  layer.scale = { x1: 0, y1: 0, x2: 0.1, y2: 0, meters: 1, pitch: 30 }
+  close(areaOf(layer, photo, 'toit', [2])!, 20)
 })

@@ -74,6 +74,13 @@ export function useLoupe(imageId: string) {
   }
 
   return {
+    /** L'endroit touché, de 0 à 1 sur l'image entière, même agrandie. */
+    onImage(e: PointerEvent) {
+      const [at, c] = [spot(e), now.current]
+      return { x: (at.x - c.x) / c.k, y: (at.y - c.y) / c.k }
+    },
+    /** Deux doigts sont ou étaient posés : ce n'est pas un simple toucher. */
+    pinched: () => pinching.current,
     box, k: lens.k, zoomed: lens.k > 1, zoomAt, whole: () => set(WHOLE), full: lens.k >= MOST,
     style: lens.k > 1 ? ({ transform: `translate(${lens.x * 100}%, ${lens.y * 100}%) scale(${lens.k})` } as CSSProperties) : undefined,
     down(e: PointerEvent<HTMLElement>) {

@@ -2,8 +2,9 @@ import { zipSync, type Zippable } from 'fflate'
 import type { PDFPage } from 'pdf-lib'
 import { describe, filedScenes, landArea, needsPlan, newFiling, parcelName, PIECES, piecesOf, type Piece, type PieceCode } from '../shared/filing.ts'
 import { offset, toMap } from '../shared/geo.ts'
+import { changesZone } from '../shared/looks.ts'
 import {
-  angleOf, layerOf, meters, roundArea, rootOf, sizeText, todayOf, ZONE_INFO,
+  angleOf, layerOf, meters, placeName, roundArea, rootOf, sizeText, todayOf, ZONE_INFO,
   type Filing, type Picture, type Project, type Scene, type Shot, type Spot, type View, type Wall,
 } from '../shared/types.ts'
 import { DOOR, isGuess, knownSizes, measured, onRoof, placeOnWall, referenceOf, surroundings, wallOf, type Area, type Codes } from '../shared/wall.ts'
@@ -260,7 +261,7 @@ async function facade(job: Job, view: View, scene: Scene, sheet: Sheet) {
   const { base } = scene
   const plan = await facadeOf(p, view, base)
   const before = filePath(p.id, todayOf(base).file)
-  const list = sheet.items.filter((x) => x.zone === 'element' || x.zone === 'toit').map((x) => [x.zone === 'toit' && !x.name.startsWith('Toiture') ? `Toiture : ${x.name}` : x.name, x.size].filter(Boolean).join(', ')).join('   |   ')
+  const list = sheet.items.filter((x) => x.zone === 'element' || x.zone === 'toit').map((x) => [x.zone === 'toit' && !x.name.startsWith('Toiture') ? `${placeName(x)} : ${x.name}` : x.name, x.size].filter(Boolean).join(', ')).join('   |   ')
   if (!plan) {
     const page = newPage(view.name)
     const h = (TOP - BOTTOM - 70) / 2
@@ -297,7 +298,7 @@ async function facade(job: Job, view: View, scene: Scene, sheet: Sheet) {
   const state = async (page: PDFPage, name: 'Projet' | "Aujourd'hui", image: Buffer | null, top: number) => {
     const at = (x: number, y: number) => ({ x: x0 + (x - area.x) * k, y: top - (y - area.y) * k })
     if (image) await place(job, page, `${name}-${scene.id}`, image, size, x0, top, area.w * k, area.h * k, 2600)
-    else drawOutline(page, plan.outline!, wall, at, name === 'Projet' ? added : [], name === 'Projet' && !!(scene.picks.toit || scene.tints?.toit))
+    else drawOutline(page, plan.outline!, wall, at, name === 'Projet' ? added : [], name === 'Projet' && changesZone(scene, 'toit'))
     pen.caption(page, name, x0, top - area.h * k)
     vertical(pen, page, x0 - 12, at(0, 0).y, at(0, wall.h).y, wall.h, SOFT, x0)
     if (name === 'Projet') dimensions(pen, page, plan, base, at, top - area.h * k - 13, !image)
@@ -441,7 +442,7 @@ async function material({ p, pen }: Job, page: PDFPage, x: Item, left: number, t
   const tx = left + (x.photo || x.color ? side + 10 : 0)
   const tw = w - (tx - left)
   page.drawSvgPath(`M${8 * SLOPE} 0h10L10 8H0z`, { x: tx, y: top - 3, color: hex(ZONE_INFO[x.zone].color) })
-  let y = pen.write(page, ZONE_INFO[x.zone].name, tx + 20, top, tw - 20, { f: pen.bold, size: 9.5, color: BLUE })
+  let y = pen.write(page, placeName(x), tx + 20, top, tw - 20, { f: pen.bold, size: 9.5, color: BLUE })
   y = pen.write(page, x.name, tx, y, tw, { f: pen.bold, size: 11 })
   for (const t of [x.size, extra]) if (t) y = pen.write(page, t, tx, y, tw, { size: 9.5 })
   return Math.min(pen.write(page, x.notes, tx, y, tw, { size: 9, color: SOFT, bottom: top - h }), top - side)
@@ -477,8 +478,8 @@ async function notice(job: Job, filed: { view: View; scene: Scene; sheet: Sheet 
   for (const { view, sheet } of filed) {
     for (const item of sheet.items) {
       const key = `${item.zone}-${item.id}`
-      const known = all.get(key) ?? { item, places: [], m2: 0 }
-      known.places.push(view.name)
+      const known = all.get(key) ?? { item: { ...item, where: undefined }, places: [], m2: 0 }
+      known.places.push(item.where ? `${view.name} (${item.where})` : view.name)
       if (item.zone !== 'element') known.m2 += item.area ?? 0
       all.set(key, known)
     }

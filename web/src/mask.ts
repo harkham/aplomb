@@ -91,6 +91,28 @@ export function tint(ctx: CanvasRenderingContext2D, p: Pans, colors: Record<numb
   ctx.putImageData(img, x0, y0)
 }
 
+/** Entoure quelques pans, à peine éclaircis : on voit lesquels, sans cacher le matériau. */
+export function glow(canvas: HTMLCanvasElement, { ids, width, height }: Pans, lit: number[]) {
+  const edge = Math.max(2, Math.round(width / 320))
+  const mine = new Uint8Array(256)
+  for (const id of lit) mine[id] = 1
+  const img = new ImageData(width, height)
+  const px = new Uint32Array(img.data.buffer)
+  // Opaque et rouge, vert, bleu à l'envers : c'est l'ordre des octets en mémoire.
+  const [LINE, VEIL] = [0xff3cb2e3, 0x38ffffff]
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      if (!mine[ids[i]]) continue
+      const inside = x >= edge && x < width - edge && y >= edge && y < height - edge
+        && mine[ids[i - edge]] && mine[ids[i + edge]] && mine[ids[i - edge * width]] && mine[ids[i + edge * width]]
+      px[i] = inside ? VEIL : LINE
+    }
+  }
+  Object.assign(canvas, { width, height })
+  canvas.getContext('2d')!.putImageData(img, 0, 0)
+}
+
 /** Le pan sous le doigt, ou juste à côté : une cheminée ou un volet étroit se manque facilement. */
 export function panAt(p: Pans, at: Point, slack = 0): number {
   for (const r of [0, slack / 2, slack]) {

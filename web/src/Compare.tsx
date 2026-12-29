@@ -1,22 +1,38 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import type { Point } from '../../shared/plan.ts'
 import type { Picture } from '../../shared/types.ts'
 import { src } from './api.ts'
 import { PLUMB } from './Logo.tsx'
 import { LoupeButtons, useLoupe } from './loupe.tsx'
 
+/** Un simple toucher de l'image : sans glisser, ni zoomer, ni attraper le fil. Rend l'endroit, de 0 à 1. */
+function useTouch(loupe: ReturnType<typeof useLoupe>, onTouch?: (at: Point) => void) {
+  const from = useRef<Point | null>(null)
+  return {
+    down: (e: PointerEvent) => { from.current = e.isPrimary && e.button === 0 && !(e.target as Element).closest('.plumb') ? { x: e.clientX, y: e.clientY } : null },
+    up: (e: PointerEvent) => {
+      const start = from.current
+      from.current = null
+      if (start && !loupe.pinched() && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) onTouch?.(loupe.onImage(e))
+    },
+  }
+}
+
 /** Avant / après : le projet d'abord, en entier. Le fil à plomb se tire vers la droite pour revoir aujourd'hui. */
-export function Compare({ projectId, before, after, label, corner, children }: {
+export function Compare({ projectId, before, after, label, corner, onTouch, children }: {
   projectId: string
   before: Picture
   after: string
   label: string
   corner?: ReactNode
+  onTouch?: (at: Point) => void
   /** Un aperçu à montrer par-dessus le projet. */
   children?: ReactNode
 }) {
   const [x, setX] = useState(0)
   const loupe = useLoupe(before.id)
   const { box } = loupe
+  const touch = useTouch(loupe, onTouch)
   /** Image agrandie : on la fait glisser, sauf en attrapant le fil. */
   const dragging = useRef(false)
   const bob = useRef<SVGSVGElement>(null)
@@ -49,6 +65,7 @@ export function Compare({ projectId, before, after, label, corner, children }: {
       onPointerDown={(e) => {
         dragging.current = loupe.zoomed && !(e.target as Element).closest('.plumb')
         loupe.down(e)
+        touch.down(e)
         last.current = start.current = e.clientX
       }}
       onPointerMove={(e) => {
@@ -56,7 +73,7 @@ export function Compare({ projectId, before, after, label, corner, children }: {
         start.current = null
         move(e)
       }}
-      onPointerUp={(e) => { loupe.up(e); rest() }} onPointerCancel={(e) => { loupe.up(e); rest() }} onDoubleClick={loupe.twice}
+      onPointerUp={(e) => { touch.up(e); loupe.up(e); rest() }} onPointerCancel={(e) => { loupe.up(e); rest() }} onDoubleClick={loupe.twice}
     >
       <div className="scene">
         <div className="lens" style={loupe.style}>
@@ -82,7 +99,7 @@ export function Compare({ projectId, before, after, label, corner, children }: {
 }
 
 /** Une seule image, à regarder de près. */
-export function Still({ id, url, ratio, alt, corner, over, onTap, onHover, children }: {
+export function Still({ id, url, ratio, alt, corner, over, onTap, onTouch, onHover, children }: {
   id: string
   url: string
   ratio: number
@@ -92,18 +109,21 @@ export function Still({ id, url, ratio, alt, corner, over, onTap, onHover, child
   over?: ReactNode
   /** Un simple toucher, sans glisser ni zoomer. */
   onTap?: (e: PointerEvent) => void
+  /** La même chose, mais deux touchers rapides zooment encore. */
+  onTouch?: (at: Point) => void
   onHover?: (e: PointerEvent | null) => void
   children?: ReactNode
 }) {
   const loupe = useLoupe(id)
+  const touch = useTouch(loupe, onTouch)
   const start = useRef<{ x: number; y: number } | null>(null)
   const still = (e: PointerEvent) => !!start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) < 8
   return (
     <div
-      className={`compare idle${loupe.zoomed ? ' zoomed' : ''}${onTap ? ' touchable' : ''}`} ref={loupe.box} style={{ '--ratio': ratio } as CSSProperties}
-      onPointerDown={(e) => { loupe.down(e); start.current = e.isPrimary ? { x: e.clientX, y: e.clientY } : null }}
+      className={`compare idle${loupe.zoomed ? ' zoomed' : ''}${onTap || onTouch ? ' touchable' : ''}`} ref={loupe.box} style={{ '--ratio': ratio } as CSSProperties}
+      onPointerDown={(e) => { loupe.down(e); touch.down(e); start.current = e.isPrimary ? { x: e.clientX, y: e.clientY } : null }}
       onPointerMove={(e) => { loupe.move(e, true); if (e.pointerType === 'mouse' && !e.buttons) onHover?.(e) }}
-      onPointerUp={(e) => { loupe.up(e); if (onTap && still(e)) onTap(e) }}
+      onPointerUp={(e) => { touch.up(e); loupe.up(e); if (onTap && still(e)) onTap(e) }}
       onPointerCancel={loupe.up} onPointerLeave={() => onHover?.(null)}
       // Deux touchers rapides choisissent deux parties de suite : ils ne zooment pas.
       onDoubleClick={onTap ? undefined : loupe.twice}

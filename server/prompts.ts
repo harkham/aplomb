@@ -283,6 +283,31 @@ const POINT = {
   required: ['x', 'y'],
   properties: Object.fromEntries(['x', 'y'].map((k) => [k, { type: 'integer', description: 'De 0 à 1000, en proportion de l’image.' }])),
 }
+/** Avant de reprendre des matériaux posés bâtiment par bâtiment : quel toit, quel mur est lequel ? */
+export const MATCH_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['reperes', 'paires'],
+  properties: {
+    reperes: { type: 'array', items: { type: 'string' }, description: "D'abord : chaque bâtiment, ce qui permet de le reconnaître (hauteur, ouvertures, cheminées, lucarnes, matière), et ses numéros sur chaque photo." },
+    paires: {
+      type: 'array',
+      description: 'Une ligne par numéro de la photo 1.',
+      items: { type: 'object', additionalProperties: false, required: ['photo1', 'photo2'], properties: { photo1: { type: 'integer' }, photo2: { type: 'integer', description: "0 si la photo 2 ne montre pas ce bâtiment, ou en cas de doute." } } },
+    },
+  },
+}
+/** `what` : « Murs », « Toiture ». Aucun numéro n'est sur les deux photos : le modèle associerait les mêmes. */
+export const matchPrompt = (kinds: { what: string; here: number[]; there: number[] }[]) => `Tu reçois deux photos de la même propriété, prises de deux endroits différents. N'utilise aucun outil.
+Sur chaque photo, des parties de la maison sont entourées en magenta et portent un numéro blanc sur un rond noir. Les numéros ne se correspondent pas d'une photo à l'autre.
+${kinds.map((k) => `- ${k.what} : numéros ${k.here.join(', ')} sur la photo 1 ; numéros ${k.there.join(', ')} sur la photo 2.`).join('\n')}
+Pour chaque numéro de la photo 1, donne le numéro de la photo 2 qui est sur le même bâtiment.
+- Reconnais d'abord chaque bâtiment : hauteur, largeur, ouvertures, cheminées, lucarnes, matière, ce qui le touche de chaque côté. Attention : vu de l'autre côté de la maison, l'ordre de gauche à droite s'inverse.
+- Un toit a deux versants : celui de la photo 1 et celui de la photo 2 comptent pour le même toit s'ils couvrent le même bâtiment.
+- Plusieurs numéros de la photo 1 peuvent avoir la même réponse.
+- Réponds 0 si ce bâtiment ne se voit pas sur la photo 2, ou en cas de doute.
+Réponds uniquement avec le JSON demandé.`
+
 export const CORNERS = ['haut_gauche', 'haut_droit', 'bas_droit', 'bas_gauche'] as const
 /** Avant de reprendre un élément sur une autre photo : où est ce même endroit du mur ? */
 export const PLACE_SCHEMA = {

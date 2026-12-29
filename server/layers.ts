@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises'
 import sharp from 'sharp'
 import { CODE_STEP, partsOf, ZONES, zoneCode, type Layer, type Look, type Picture, type Placement, type Project, type View, type Zone } from '../shared/types.ts'
-import { codeOf, fromPixels, group, label, level, toPixels, type Pans } from '../shared/pans.ts'
+import { carry, tidy } from '../shared/looks.ts'
+import { codeOf, fromPixels, group, isNumbered, label, level, listPans, originsOf, toPixels, type Pans } from '../shared/pans.ts'
 import { around, widen, type Box, type Quad } from '../shared/plan.ts'
 import { repaintAll, tintKey } from '../shared/tint.ts'
 import { blobs } from '../shared/wall.ts'
@@ -163,7 +164,7 @@ async function codesFromUpload(input: Buffer, size: Size): Promise<Codes> {
   return Uint8Array.from(data, (v) => Math.min(ZONES.length, Math.round(v / CODE_STEP)))
 }
 
-export async function writeLayer(projectId: string, pans: Pans): Promise<Pick<Layer, 'file' | 'shares' | 'left'>> {
+export async function writeLayer(projectId: string, pans: Pans): Promise<Pick<Layer, 'file' | 'shares' | 'left' | 'pans'>> {
   const count = new Array<number>(256).fill(0)
   for (const id of pans.ids) count[id]++
   const shares: Layer['shares'] = {}
@@ -174,7 +175,17 @@ export async function writeLayer(projectId: string, pans: Pans): Promise<Pick<La
   const left = ZONES.filter((z) => !shares[z] && count.some((n, id) => n && id && pans.zones[id] === zoneCode(z)))
   const file = `${newId()}-calque.png`
   await sharp(toPixels(pans), { raw: { width: pans.width, height: pans.height, channels: 3 } }).png().toFile(filePath(projectId, file))
-  return { file, shares, left: left.length ? left : undefined }
+  return { file, shares, left: left.length ? left : undefined, pans: listPans(pans) }
+}
+
+/**
+ * Ce qui manque à un calque d'une ancienne version : la liste de ses pans. Si son fichier ne les numérote pas pour de bon, il est
+ * réécrit : relus à une autre taille, ils n'auraient pas les mêmes numéros.
+ */
+export async function listLayer(projectId: string, file: string, size: Size): Promise<Partial<Layer>> {
+  const { data, info } = await sharp(filePath(projectId, file)).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true })
+  const pans = await readPans(filePath(projectId, file), size)
+  return isNumbered(data, info.channels) ? { pans: listPans(pans) } : writeLayer(projectId, pans)
 }
 
 /** Un calque et ses pans, depuis un fichier ou tel que l'interface l'envoie. */
@@ -190,6 +201,10 @@ export async function readCodes(projectId: string, file: string, size: Size): Pr
   const data = await sharp(filePath(projectId, file)).extractChannel(0).resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer()
   return data.map((v) => Math.round(v / CODE_STEP))
 }
+
+/** Le pan de chaque pixel. Seulement pour un calque qui a la liste de ses pans : ceux d'avant ne les numérotaient pas. */
+const readIds = (projectId: string, file: string, size: Size): Promise<Codes> =>
+  sharp(filePath(projectId, file)).extractChannel(1).resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer()
 
 /** Le masque d'une zone, en noir et blanc, pour montrer à Codex où travailler. */
 export async function zoneMask(projectId: string, layer: Layer, zone: Zone, base: Picture): Promise<Buffer> {
@@ -471,14 +486,15 @@ const cache = new Map<string, Promise<Buffer>>()
 const CACHE = 60
 
 /**
- * L'image montrée : la vraie photo, et sur chaque zone du calque le rendu ou la teinte choisis. Aucun appel à Codex.
+ * L'image montrée : la vraie photo, et sur chaque zone du calque, ou chacun de ses pans, le rendu ou la teinte choisis. Aucun
+ * appel à Codex : un rendu couvre toute sa zone, on n'en montre que les pans voulus.
  * Sans calque, on ne peut montrer qu'un rendu, en entier.
  */
 export function compose(p: Project, view: View, base: Picture, look: Look, side = 2048): Promise<Buffer> {
   const layer = view.layers.find((l) => l.pictureId === base.id && l.file)
   const parts = partsOf(p, view, base, look)
-  const used = parts.flatMap(({ zone, render }) => (render ? [{ zone, render }] : []))
-  const key = [p.id, base.id, side, layer?.file, ...parts.map((x) => `${x.zone}:${x.render?.picture.id ?? ''}:${x.tint ? tintKey(x.tint) : ''}`)].join('|')
+  const used = parts.flatMap(({ zone, pans, render }) => (render ? [{ zone, pans, render }] : []))
+  const key = [p.id, base.id, side, layer?.file, ...parts.map((x) => `${x.zone}:${x.pans ?? ''}:${x.render?.picture.id ?? ''}:${x.tint ? tintKey(x.tint) : ''}`)].join('|')
   const hit = cache.get(key)
   if (hit) {
     cache.delete(key)
@@ -490,17 +506,17 @@ export function compose(p: Project, view: View, base: Picture, look: Look, side 
     const size = { width: Math.round(base.width * s), height: Math.round(base.height * s) }
     const under = await pixels(filePath(p.id, base.file), size)
     if (layer?.file && parts.length) {
-      const codes = await readCodes(p.id, layer.file, size)
-      for (const { zone, render } of used) {
+      const [codes, ids] = await Promise.all([readCodes(p.id, layer.file, size), parts.some((x) => x.pans) ? readIds(p.id, layer.file, size) : null])
+      for (const { zone, pans, render } of used) {
         const code = zoneCode(zone)
-        const mask = codes.map((c) => (c === code ? 255 : 0))
+        const mask = codes.map((c, i) => (c === code && (!pans || pans.includes(ids![i])) ? 255 : 0))
         const [over, alpha] = await Promise.all([
           pixels(filePath(p.id, render.picture.file), size),
           sharp(mask, { raw: { ...size, channels: 1 } }).blur(Math.max(0.5, size.width / 1700)).extractChannel(0).raw().toBuffer(),
         ])
         blend(under, over, alpha)
       }
-      repaintAll({ data: under, channels: 3 }, codes, size.width, size.height, Object.fromEntries(parts.flatMap((x) => (x.tint ? [[x.zone, x.tint]] : []))))
+      repaintAll({ data: under, channels: 3 }, codes, ids, size.width, size.height, parts)
     } else if (used.length) {
       return jpeg(await pixels(filePath(p.id, used[0].render.picture.file), size), size)
     }
@@ -510,6 +526,20 @@ export function compose(p: Project, view: View, base: Picture, look: Look, side 
   work.catch(() => cache.delete(key))
   if (cache.size > CACHE) cache.delete(cache.keys().next().value!)
   return work
+}
+
+/**
+ * Un calque en remplace un autre au même cadrage (zones redessinées, autre version de la photo) : chaque pan y garde son
+ * matériau. `looks` : les aspects à mettre à jour. À appeler avant d'effacer l'ancien fichier.
+ */
+export async function carryLooks(projectId: string, from: string, to: Pick<Layer, 'file' | 'pans'>, looks: Look[]) {
+  const mixed = looks.filter((x) => Object.keys(x.own ?? {}).length)
+  if (!mixed.length || from === to.file) return
+  const [a, b] = [from, to.file!].map((file) => filePath(projectId, file))
+  const { width, height } = await sharp(b).metadata()
+  const [old, next] = await Promise.all([a, b].map((file) => readPans(file, { width, height })))
+  const origins = originsOf(next, old)
+  for (const look of mixed) Object.assign(look, tidy({ ...look, own: carry(look.own, origins) }, to.pans))
 }
 
 /** Reprend le calque d'une image pour une autre au cadrage identique (photo retouchée). */

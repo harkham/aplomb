@@ -193,7 +193,7 @@ function Side({ tile, eager }: { tile: Tile; eager: boolean }) {
       <Duo tile={tile} eager={eager} sizes="(max-width: 860px) 84vw, 700px" />
       {tile.name && <strong>{tile.name}</strong>}
       <span className="parts">
-        {tile.parts.map((x, i) => <span key={i}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} />{x.name}</span>)}
+        {tile.parts.map((x, i) => <span key={i}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} />{x.name}{x.where && `, ${x.where}`}</span>)}
         {!tile.project && 'Pas encore modifiée'}
       </span>
     </>

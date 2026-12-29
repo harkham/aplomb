@@ -26,6 +26,14 @@ Sur un ordinateur, tout tient dans l'écran, sans faire défiler la page :
 
 Sur un téléphone, les photos sont une bande en haut, et les onglets viennent sous la photo. La liste au-dessus de la bande choisit un dossier, ou « Toutes les photos ».
 
+### Un matériau différent par bâtiment
+
+L'ardoise sur la maison, une autre couverture sur la grange : dans l'onglet « Matériaux », toucher un toit ou un mur sur la photo le choisit, et son contour s'éclaire un instant. « Où ? » dit lequel est choisi, par sa place sur la photo (« à gauche », « 2e en partant de la gauche »), et « Partout » revient à l'ensemble. Le matériau, la teinte, les m² et le prix affichés ne concernent alors que lui.
+
+Une image sert à tous les bâtiments d'une même photo : poser sur la grange un matériau déjà créé pour la maison est immédiat, et ne coûte rien. Une correction, elle, ne change que le bâtiment choisi.
+
+Quand les zones sont redessinées, chaque bâtiment garde ce qu'il portait. Les projets de « Toute la maison » n'ont encore qu'un matériau par partie.
+
 ## Reprendre les mêmes changements
 
 Sur une photo encore intacte, « Appliquer à cette photo » reprend tout ce qui a été fait sur une autre photo du même côté : zones à changer, matériaux, teintes, éléments ajoutés. Depuis la photo déjà modifiée, « Appliquer aux autres photos » en traite plusieurs d'un coup.
@@ -33,6 +41,8 @@ Sur une photo encore intacte, « Appliquer à cette photo » reprend tout ce qui
 1. Codex repère les zones de la nouvelle photo en regardant celles de la première : un mur laissé de côté là-bas l'est ici aussi.
 2. Il pose chaque matériau en regardant le rendu de la première photo, pour retrouver la même teinte et la même texture.
 3. Il cherche où se trouve chaque élément ajouté, vu de ce nouvel angle, puis l'intègre.
+
+Quand les bâtiments ne portent pas tous la même chose, Aplomb demande d'abord à Codex de les reconnaître d'une photo à l'autre : une seule question, sans image à créer. Celui qu'il ne reconnaît pas reçoit le matériau le plus présent, et l'appli dit de vérifier.
 
 Ce qui ne se voit pas sur la nouvelle photo est laissé de côté, et signalé. Compter une image par zone à poser et par élément ajouté, plus une si la photo n'a pas encore ses zones ; les teintes ne coûtent rien. Le résultat reste une image de synthèse, à vérifier : « Revenir comme avant » l'annule, et « Corriger », sous une proposition, marche comme sur un rendu ordinaire.
 
@@ -96,7 +106,7 @@ La plus petite partie est ensuite choisie toute seule : il reste à dire quoi en
 
 « Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
 
-Tous les murs à changer reçoivent le même matériau : on ne peut pas encore en poser un différent sur chacun.
+« Choisir son matériau » passe à l'onglet « Matériaux », avec ce mur ou ce toit déjà choisi.
 
 ## Ajouter une porte, une fenêtre
 
@@ -128,7 +138,7 @@ Il arrive que Codex ne réponde jamais. Aplomb arrête donc tout seul une demand
 
 ## Consommation
 
-Un rendu, un repérage, une retouche ou un élément ajouté compte pour une image dans le quota ChatGPT, et prend environ une minute. Le modèle se choisit dans « Réglages », qui affiche aussi le quota déjà utilisé. Par défaut, l'appli prend Luna : le modèle ne fait que transmettre la demande au générateur d'images, le même pour tous. Seules les questions sur ce que montre une photo (où est ce volet, où va cette porte) passent par Terra, qui les comprend mieux.
+Un rendu, un repérage, une retouche ou un élément ajouté compte pour une image dans le quota ChatGPT, et prend environ une minute. Le modèle se choisit dans « Réglages », qui affiche aussi le quota déjà utilisé. Par défaut, l'appli prend Luna : le modèle ne fait que transmettre la demande au générateur d'images, le même pour tous. Seules les questions sur ce que montre une photo (où est ce volet, où va cette porte, quel bâtiment est le même) passent par Terra, qui les comprend mieux.
 
 Comparaison du 28 décembre 2026, abonnement Plus, sur les photos d'une même maison en pierre. Le tri automatique des photos a été retiré depuis, mais il montre bien quel modèle a le meilleur œil :
 

@@ -5,7 +5,7 @@ import { zipSync, type Zippable } from 'fflate'
 import sharp from 'sharp'
 import { amountOf, costOf, costText, elementCost, missingText, priceOf, rateText, totalOf, type Price } from '../shared/prices.ts'
 import {
-  angleOf, layerOf, partsOf, retouchName, roundArea, sizeText, todayOf, ZONE_INFO,
+  angleOf, layerOf, partsOf, placeName, retouchName, roundArea, sizeText, todayOf, ZONE_INFO,
   type Look, type Part, type Picture, type Placement, type Project, type View, type Zone,
 } from '../shared/types.ts'
 import { facesOf } from '../shared/variants.ts'
@@ -24,6 +24,8 @@ const BLOCK_H = 58
 /** Une ligne de la légende : un matériau posé sur une zone, ou un élément ajouté. */
 export interface Item {
   zone: Zone | 'element'
+  /** « à gauche », quand la zone ne porte pas partout la même chose. */
+  where?: string
   id: string
   name: string
   notes: string
@@ -92,7 +94,7 @@ export async function sheetsOf(p: Project, scope: Scope): Promise<Sheet[]> {
       const items = [...partsOf(p, view, w.base, w.look).map((x) => finish(x, amountOf(layerOf(view, w.base), w.base, x))), ...(w.base.elements ?? []).map((e) => added(p, e))]
       if (!items.length) continue
       const name = w.name || items.map((x) => x.name).join(' + ')
-      const key = JSON.stringify([w.base.id, layerOf(view, w.base)?.file, w.look.picks, w.look.tints])
+      const key = JSON.stringify([w.base.id, layerOf(view, w.base)?.file, w.look.picks, w.look.tints, w.look.own])
       sheets.push({ view, base: w.base, name, items, key, image: () => compose(p, view, w.base, w.look) })
     }
   }
@@ -101,10 +103,10 @@ export async function sheetsOf(p: Project, scope: Scope): Promise<Sheet[]> {
 
 /** « Environ 85 m², environ 5 900 € (70 €/m²) » */
 function finish(part: Part, area: number | null): Item {
-  const { zone, render, material: m, tint, name } = part
+  const { zone, where, render, material: m, tint, name } = part
   const cost = costOf(area, part)
   return {
-    zone, name, area, cost, id: tint ? `${m?.id ?? zone}-${tint.to}` : m!.id, photo: m?.photos[0], color: tint?.to, correction: render?.correction,
+    zone, where, name, area, cost, id: tint ? `${m?.id ?? zone}-${tint.to}` : m!.id, photo: m?.photos[0], color: tint?.to, correction: render?.correction,
     notes: tint && m ? `Teinte retenue : ${tint.name}, à la place de celle de l'échantillon. ${m.notes}`.trim() : (m?.notes ?? ''),
     figures: area ? `Environ ${roundArea(area)} m²${cost ? `, ${costText(cost)}${m?.price ? ` (${rateText(priceOf(m)!, '/m²')})` : ''}` : ''}` : '',
   }
@@ -257,7 +259,7 @@ export async function buildPdf(p: Project, sheets: Sheet[], figures: boolean, wh
       const tx = sx + (box.w ? 84 : 0)
       const tw = side - (tx - sx)
       page.drawSvgPath(`M${8 * SLOPE} 0h10L10 8H0z`, { x: tx, y: y - 1.5, color: hex(ZONE_INFO[x.zone].color) })
-      let t = write(page, ZONE_INFO[x.zone].name, tx + 20, y + 2, tw - 20, { f: bold, size: 9.5, color: BLUE })
+      let t = write(page, placeName(x), tx + 20, y + 2, tw - 20, { f: bold, size: 9.5, color: BLUE })
       t = write(page, x.name, tx, t, tw, { f: bold, size: 11 })
       for (const line of [x.size, figures && x.figures]) if (line) t = write(page, line, tx, t, tw, { size: 9.5 })
       t = write(page, x.notes, tx, t, tw, { size: 9, color: SOFT, bottom: Math.max(bottom, y - 118) })

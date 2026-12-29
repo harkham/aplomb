@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { picksIn } from '../../shared/looks.ts'
 import { changesOf, imagesFor, isSame } from '../../shared/same.ts'
-import { angleOf, anglesOf, isBusy, isChanged, layerOf, rootOf, todayOf, ZONE_INFO, type Angle, type Project } from '../../shared/types.ts'
+import { angleOf, anglesOf, isBusy, isChanged, layerOf, placeName, rootOf, todayOf, ZONE_INFO, type Angle, type Project } from '../../shared/types.ts'
 import { montage, useCodex, type Act } from './api.ts'
 import { Dialog, plural } from './ui.tsx'
 
@@ -13,7 +14,7 @@ export function Mini({ project: p, angle: a, alt = '' }: { project: Project; ang
 
 /** Ce qui demande de l'attention sur une photo qu'on ne regarde pas. */
 export function stateOf(p: Project, a: Angle): string {
-  const { copy, picks } = a.work
+  const { copy } = a.work
   const jobs = [
     ...(copy ? [copy] : []),
     ...p.renders.filter((r) => r.viewId === a.view.id && rootOf(r.base) === a.root),
@@ -21,7 +22,7 @@ export function stateOf(p: Project, a: Angle): string {
     ...a.view.layers.filter((l) => l.pictureId === a.base.id),
   ]
   if (jobs.some((x) => isBusy(x.status))) return 'En cours'
-  if (copy?.status === 'error' || p.renders.some((r) => r.status === 'error' && Object.values(picks).includes(r.id))) return 'À relancer'
+  if (copy?.status === 'error' || p.renders.some((r) => r.status === 'error' && picksIn(a.work).includes(r.id))) return 'À relancer'
   if (copy) return 'À vérifier'
   return isChanged(p, a) ? 'Modifiée' : ''
 }
@@ -39,7 +40,7 @@ export function Changes({ project: p, angle }: { project: Project; angle: Angle 
   const { parts, elements } = changesOf(p, angle)
   return (
     <ul className="changes">
-      {parts.map((x) => <li key={x.zone}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} /><span>{ZONE_INFO[x.zone].name} : <strong>{x.name}</strong></span></li>)}
+      {parts.map((x, i) => <li key={i}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} /><span>{placeName(x)} : <strong>{x.name}</strong></span></li>)}
       {elements.map((r) => <li key={r.id}><i className="swatch" style={{ background: ZONE_INFO.element.color }} /><span>Ajouté : <strong>{r.element!.name}</strong></span></li>)}
     </ul>
   )
@@ -158,7 +159,7 @@ export function copyStep(p: Project, a: Angle): { label: string; startedAt?: num
   const startedAt = busy.find((r) => r.startedAt)?.startedAt ?? placing?.startedAt ?? (busy.length ? undefined : a.work.copy?.startedAt)
   const looking = a.work.copy?.looking
   // Une simple question, bien plus courte qu'une image.
-  if (!busy.length && looking) return { label: `Aplomb cherche où placer : ${looking.name}`, startedAt: looking.startedAt, expected: 15 }
+  if (!busy.length && looking) return { label: looking.name ? `Aplomb cherche où placer : ${looking.name}` : 'Aplomb reconnaît les bâtiments sur cette photo', startedAt: looking.startedAt, expected: 15 }
   if (!busy.length) return { label: placing?.element ? `Aplomb place : ${placing.element.name}` : 'Aplomb reprend les changements', startedAt }
   return { label: busy.length > 1 ? `Aplomb pose les mêmes matériaux, encore ${busy.length}` : `Aplomb pose le même matériau sur ${ZONE_INFO[busy[0].zone].the}`, startedAt }
 }
@@ -182,6 +183,7 @@ export function CopyNote({ project: p, angle: a, act }: { project: Project; angl
     <div className="caption">
       <div>
         <p><strong>Les changements de l'autre photo sont repris ici.</strong></p>
+        {copy.unsure && <p className="notice">Aplomb n'a pas reconnu tous les bâtiments ({copy.unsure.map((z) => ZONE_INFO[z].name.toLowerCase()).join(', ')}) : ceux-là ont reçu le matériau le plus présent. Vérifiez, et touchez-les sur la photo pour en changer.</p>}
         {copy.skipped.length > 0 && <p className="hint">Pas visible sur cette photo : {copy.skipped.join(', ').toLowerCase()}.</p>}
       </div>
       <div className="row">

@@ -2,24 +2,25 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isUnnamed } from '../shared/catalog.ts'
+import { finishOf, put, swapPick } from '../shared/looks.ts'
 import { isClean, type Box, type Quad } from '../shared/plan.ts'
-import { changesOf, sameElement, sameRender } from '../shared/same.ts'
+import { changesOf, mostSeen, sameElement, sameRender } from '../shared/same.ts'
 import {
-  angleOf, anglesOf, isBusy, isDated, layerOf, retouchName, rootOf, todayOf, ZONE_INFO,
-  type Angle, type Assembly, type Copy, type Layer, type Material, type Picks, type Picture, type Placement, type Project, type Render, type Retouch, type Status, type Tints, type View, type Zone,
+  angleOf, anglesOf, isBusy, isDated, layerOf, pansOf, retouchName, rootOf, todayOf, ZONE_INFO, ZONES,
+  type Angle, type Assembly, type Copy, type Layer, type Look, type Material, type Part, type Picture, type Placement, type Project, type Render, type Retouch, type Status, type View, type Zone,
 } from '../shared/types.ts'
 import { askCodex, NoAnswer } from './codex.ts'
 import { shrinkFor, storePicture } from './images.ts'
 import {
-  closeUp, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, pansFromSegments, putBack, readPans, segmentsOf, spotAround, spotOf, writeLayer,
+  carryLooks, closeUp, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, pansFromSegments, putBack, readPans, segmentsOf, spotAround, spotOf, writeLayer,
   zoneMask,
 } from './layers.ts'
 import {
-  ASSEMBLE_SCHEMA, assemblePrompt, CORNERS, correctionPrompt, elementPrompt, LOCATE_SCHEMA, locatePrompt, PLACE_SCHEMA, placePrompt, RENDER_SCHEMA, renderPrompt, RETOUCH_SCHEMA, retouchPrompt, segmentLikePrompt,
+  ASSEMBLE_SCHEMA, assemblePrompt, CORNERS, correctionPrompt, elementPrompt, LOCATE_SCHEMA, locatePrompt, MATCH_SCHEMA, matchPrompt, PLACE_SCHEMA, placePrompt, RENDER_SCHEMA, renderPrompt, RETOUCH_SCHEMA, retouchPrompt, segmentLikePrompt,
   segmentPrompt, VARIANTS,
 } from './prompts.ts'
 import { dropFile, dropPicture, filePath, forgetRenders, newId, save, workOf } from './store.ts'
-import { collage, locate, markPlace, outlined } from './warp.ts'
+import { collage, locate, markPlace, numbered, outlined } from './warp.ts'
 
 const MAX_SAMPLES = 3
 /** Codex rend des images d'environ 1500 pixels : lui en envoyer de plus grandes ne sert à rien. */
@@ -114,6 +115,34 @@ function layerIn(view: View, base: Picture): Layer {
   return view.layers.at(-1)!
 }
 
+/** Les zones d'une image viennent de changer : ce qui était posé bâtiment par bâtiment suit. */
+async function replaceLayer(p: Project, layer: Layer, next: Partial<Layer>) {
+  const old = layer.file
+  const looks: Look[] = p.scenes.filter((s) => s.base.id === layer.pictureId)
+  // La photo a pu changer de dossier pendant le repérage.
+  for (const [root, work] of Object.entries(p.views.find((v) => v.layers.includes(layer))?.works ?? {})) {
+    for (const x of [work, work.copy?.before]) if (x && (x.shown ?? root) === layer.pictureId) looks.push(x)
+  }
+  // Un matériau posé sur le mauvais toit serait pire que perdu.
+  const forget = () => { for (const x of looks) delete x.own }
+  if (old) {
+    await carryLooks(p.id, old, next, looks).catch((e: Error) => {
+      console.error('[zones] choix par bâtiment oubliés :', e)
+      forget()
+    })
+  } else forget()
+  Object.assign(layer, next)
+  dropFile(p, old)
+}
+
+/** Montre une autre version de la photo. Ses zones ont pu être redessinées depuis : les choix par bâtiment suivent. */
+export async function showVersion(p: Project, view: View, root: string, pictureId: string) {
+  const work = workOf(view, root)
+  const [from, to] = [work.shown ?? root, pictureId].map((id) => view.layers.find((l) => l.pictureId === id && l.file))
+  work.shown = pictureId === root ? undefined : pictureId
+  if (from && to) await carryLooks(p.id, from.file!, to, [work])
+}
+
 /**
  * Une photo du même dossier dont les zones ont été corrigées à la main : ce qu'on y a laissé tel quel doit l'être aussi
  * sur les suivantes, sans avoir à le redire. La plus récente fait foi.
@@ -142,9 +171,7 @@ export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'ba
       const { image, text } = await askCodex({ prompt: model ? segmentLikePrompt(model.base) : segmentPrompt, images, schema: ASSEMBLE_SCHEMA, signal, onStart })
       const next = await writeLayer(p.id, await pansFromSegments(needImage(image, text), base, model))
       if (signal.aborted) return dropFile(p, next.file)
-      const old = target.file
-      Object.assign(target, next, { checked: undefined })
-      dropFile(p, old)
+      await replaceLayer(p, target, { ...next, checked: undefined })
     }),
   )
 }
@@ -162,8 +189,7 @@ export async function saveLayer(p: Project, { view, base }: Angle, input: Buffer
   const next = await writeLayer(p.id, await readPans(input, base))
   const layer = layerIn(view, base)
   cancel(layer.id)
-  dropFile(p, layer.file)
-  Object.assign(layer, next, { status: 'done', error: undefined, checked: Date.now() })
+  await replaceLayer(p, layer, { ...next, status: 'done', error: undefined, checked: Date.now() })
   return save(p)
 }
 
@@ -259,7 +285,7 @@ export function runRetouch(p: Project, view: View, r: Retouch): Promise<void> {
       if (layer?.file) home.layers.push(await (element ? layerAround(p.id, layer, picture, element, drawn!) : REMOVAL.test(r.text) ? layerWithout(p.id, layer, source, picture) : copyLayer(p.id, layer, picture.id)))
       const work = workOf(home, rootOf(from))
       const shown = work.shown ?? rootOf(from)
-      if (shown === from.id || (r.replaces && shown === home.retouches.find((x) => x.id === r.replaces)?.picture?.id)) work.shown = picture.id
+      if (shown === from.id || (r.replaces && shown === home.retouches.find((x) => x.id === r.replaces)?.picture?.id)) await showVersion(p, home, rootOf(from), picture.id)
     }),
   )
 }
@@ -276,20 +302,21 @@ async function elementRequest(p: Project, view: View, r: Retouch, e: Placement, 
   return { prompt: elementPrompt(view, e, material, r.text, !!model, samples.length), images: [photo, guide, ...samples] }
 }
 
-/** `show` : poser aussitôt chaque nouvelle proposition sur sa photo. */
-export function createRenders(p: Project, wanted: { angle: Angle; material: Material; zone: Zone }[], count: number, show = true) {
+/** `pan` : ne poser que sur ce pan. L'image couvre quand même toute la zone : elle servira aux autres. `show` : poser aussitôt chaque nouvelle proposition sur sa photo. */
+export function createRenders(p: Project, wanted: { angle: Angle; material: Material; zone: Zone; pan?: number }[], count: number, show = true) {
   // Sans calque, le premier repérage part en même temps que le rendu : il servira au montage.
   for (const angle of new Set(wanted.map((w) => w.angle))) if (!layerOf(angle.view, angle.base)?.file) detectZones(p, angle)
   // On fait d'abord la proposition 1 partout : on voit vite quelque chose pour chaque choix.
   for (let variant = 1; variant <= count; variant++) {
-    for (const { angle: { view, root, base }, material, zone } of wanted) {
+    for (const { angle: { view, root, base }, material, zone, pan } of wanted) {
       const r: Render = { id: newId(), viewId: view.id, zone, materialId: material.id, status: 'queued', variant, label: VARIANTS[variant].title, base }
       p.renders.push(r)
       if (variant === 1 && show) {
         const work = workOf(view, root)
+        const now = finishOf(work, zone, pan)
         // Un autre matériau vient avec sa propre couleur.
-        if (p.renders.find((x) => x.id === work.picks[zone])?.materialId !== material.id) delete work.tints?.[zone]
-        work.picks[zone] = r.id
+        const tint = p.renders.find((x) => x.id === now.pick)?.materialId === material.id ? now.tint : undefined
+        Object.assign(work, put(work, layerOf(view, base), zone, pan, { pick: r.id, tint }))
       }
       runRender(p, r)
     }
@@ -297,14 +324,19 @@ export function createRenders(p: Project, wanted: { angle: Angle; material: Mate
   return save(p)
 }
 
-export function correctRender(p: Project, parent: Render, correction: string, area?: string) {
+/** `pan` : le seul pan à corriger. Sinon, la version corrigée prend la place de l'autre partout où elle est posée. */
+export function correctRender(p: Project, parent: Render, correction: string, { area, pan }: { area?: string; pan?: number } = {}) {
   const r: Render = {
     id: newId(), viewId: parent.viewId, zone: parent.zone, materialId: parent.materialId, status: 'queued', variant: parent.variant,
     label: 'Version corrigée', base: parent.base, correction, area, parentId: parent.id,
   }
   p.renders.splice(p.renders.indexOf(parent) + 1, 0, r)
   const view = p.views.find((v) => v.id === r.viewId)
-  if (view) workOf(view, rootOf(r.base)).picks[r.zone] = r.id
+  if (view) {
+    const work = workOf(view, rootOf(r.base))
+    const { base } = angleOf(p, rootOf(r.base)) ?? r
+    if (pan !== undefined || !swapPick(work, parent.id, r.id)) Object.assign(work, put(work, layerOf(view, base), r.zone, pan, { ...finishOf(work, r.zone, pan), pick: r.id }))
+  }
   runRender(p, r)
   return save(p)
 }
@@ -394,25 +426,49 @@ export function copyChanges(p: Project, from: string, to: string) {
     const layer = layerOf(here().view, base)
     if (!layer?.file) throw new Error(layer?.error ?? "Les zones de cette photo n'ont pas pu être repérées.")
 
-    const [picks, tints, jobs]: [Picks, Tints, Promise<void>[]] = [{}, {}, []]
-    for (const { zone, render, tint } of parts) {
-      if (!layer.shares[zone]) {
-        copy.skipped.push(ZONE_INFO[zone].name)
+    const zones = ZONES.filter((zone) => {
+      const changed = parts.some((x) => x.zone === zone)
+      if (changed && !layer.shares[zone]) copy.skipped.push(ZONE_INFO[zone].name)
+      return changed && layer.shares[zone]
+    })
+    // Chaque bâtiment porte son matériau : il faut savoir lequel est lequel, vu d'ici.
+    const mixed = zones.filter((zone) => parts.some((x) => x.zone === zone && x.pans))
+    const twins = mixed.length ? await matchPans(p, source, { layer, base }, mixed, signal, () => {
+      copy.looking = { name: '', startedAt: Date.now() }
+      save(p)
+    }).finally(() => { delete copy.looking }) : new Map<number, number>()
+
+    const jobs: Promise<void>[] = []
+    const made = new Map<string, string>()
+    /** Une même image sert à tous les bâtiments qui portent ce matériau. */
+    const renderFor = (render: Render) => {
+      const id = made.get(render.id) ?? sameRender(p, here(), render)?.id ?? newId()
+      made.set(render.id, id)
+      if (!p.renders.some((r) => r.id === id)) {
+        const r: Render = { id, viewId: here().view.id, zone: render.zone, materialId: render.materialId, status: 'queued', variant: render.variant, label: render.label, base, like: render.id }
+        p.renders.push(r)
+        jobs.push(runRender(p, r))
+      }
+      return id
+    }
+    const finish = (x?: Part) => ({ pick: x?.render && renderFor(x.render), tint: x?.tint })
+    let look: Look = { picks: {} }
+    for (const zone of zones) {
+      const mine = parts.filter((x) => x.zone === zone)
+      if (!mixed.includes(zone)) {
+        look = put(look, layer, zone, undefined, finish(mine[0]))
         continue
       }
-      if (tint) tints[zone] = tint
-      if (!render) continue
-      const known = sameRender(p, here(), render)
-      const r: Render = known ?? { id: newId(), viewId: here().view.id, zone, materialId: render.materialId, status: 'queued', variant: render.variant, label: render.label, base, like: render.id }
-      picks[zone] = r.id
-      if (known) continue
-      p.renders.push(r)
-      jobs.push(runRender(p, r))
+      for (const { id } of pansOf(layer, zone)) {
+        const twin = twins.get(id)
+        if (!twin && !copy.unsure?.includes(zone)) (copy.unsure ??= []).push(zone)
+        look = put(look, layer, zone, id, finish(twin ? mine.find((x) => x.pans!.includes(twin)) : mostSeen(layerOf(source.view, source.base), zone, mine)))
+      }
     }
     const work = workOf(here().view, to)
     // Relancée après un échec, la reprise doit toujours pouvoir ramener à la photo d'avant le premier essai.
-    copy.before = (last?.status === 'error' && last.before) || { picks: work.picks, tints: work.tints, shown: work.shown }
-    Object.assign(work, { picks, tints, shown: base.id === to ? undefined : base.id })
+    copy.before = (last?.status === 'error' && last.before) || { picks: work.picks, tints: work.tints, own: work.own, shown: work.shown }
+    Object.assign(work, { tints: {}, own: undefined }, look, { shown: base.id === to ? undefined : base.id })
     save(p)
     // Les images en cours vont au bout même si un élément échoue : relancer ne doit pas les redemander.
     const [failure] = await Promise.all([copyElements(p, copy, elements, base, here, signal).then(() => null, (e: Error) => e), ...jobs])
@@ -427,7 +483,7 @@ async function copyElements(p: Project, copy: Copy, elements: Retouch[], base: P
     if (known) {
       base = known.picture!
       const { view, root } = here()
-      workOf(view, root).shown = base.id
+      await showVersion(p, view, root, base.id)
       save(p)
       continue
     }
@@ -452,6 +508,41 @@ async function copyElements(p: Project, copy: Copy, elements: Retouch[], base: P
   }
 }
 
+/**
+ * Pour chaque pan de cette photo, celui de l'autre photo qui est sur le même bâtiment. Il en manque si Codex hésite, ou si l'autre
+ * photo ne le montre pas.
+ */
+async function matchPans(p: Project, source: Angle, target: { layer: Layer; base: Picture }, zones: Zone[], signal: AbortSignal, onStart: () => void): Promise<Map<number, number>> {
+  const there = { layer: layerOf(source.view, source.base)!, base: source.base }
+  return inTemp(async (dir) => {
+    const shoot = async ({ layer, base }: typeof target, name: string, first: number) => {
+      const k = Math.min(1, PHOTO_SIDE / Math.max(base.width, base.height))
+      const size = { width: Math.round(base.width * k), height: Math.round(base.height * k) }
+      const marks = zones.flatMap((zone) => pansOf(layer, zone)).map((x, i) => ({ ...x, n: first + i }))
+      const { ids } = await readPans(filePath(p.id, layer.file!), size)
+      const file = path.join(dir, name)
+      await fs.writeFile(file, await numbered(filePath(p.id, base.file), ids, size, marks))
+      return { file, marks }
+    }
+    const here = await shoot(target, 'photo.jpg', 1)
+    const other = await shoot(there, 'autre-angle.jpg', 10 * Math.ceil(here.marks.length / 10) + 1)
+    const numbers = (marks: typeof here.marks, zone: Zone) => marks.filter((m) => m.zone === zone).map((m) => m.n)
+    const prompt = matchPrompt(zones.map((zone) => ({ what: ZONE_INFO[zone].name, here: numbers(here.marks, zone), there: numbers(other.marks, zone) })))
+    const { text } = await askCodex({ prompt, images: [here.file, other.file], schema: MATCH_SCHEMA, look: true, signal, onStart })
+    const { paires } = JSON.parse(text) as { paires: { photo1: number; photo2: number }[] }
+    return new Map(paires.flatMap(({ photo1, photo2 }): [number, number][] => {
+      const [a, b] = [here.marks.find((m) => m.n === photo1), other.marks.find((m) => m.n === photo2)]
+      return a && b && a.zone === b.zone ? [[a.id, b.id]] : []
+    }))
+  }).catch((e: Error) => {
+    // Si Codex se tait, les images ne viendraient pas non plus.
+    if (signal.aborted || e instanceof NoAnswer) throw e
+    // Sans réponse lisible, l'utilisateur est prévenu que c'est à vérifier.
+    console.error('[reprise] bâtiments non reconnus :', e)
+    return new Map()
+  })
+}
+
 /** Le même endroit de la maison, vu d'ailleurs. Rien s'il est hors de la photo. */
 async function findPlace(p: Project, { element: e, picture }: Retouch, base: Picture, signal: AbortSignal, onStart: () => void): Promise<Quad | null> {
   return inTemp(async (dir) => {
@@ -472,7 +563,7 @@ export function undoCopy(p: Project, { view, root, base }: Angle) {
   const { copy } = work
   if (!copy) return
   delete work.copy
-  if (copy.before) Object.assign(work, copy.before)
+  if (copy.before) Object.assign(work, { own: undefined }, copy.before)
   if (!isBusy(copy.status)) return
   cancel(copy.id)
   const waiting = p.renders.filter((r) => r.viewId === view.id && r.like && rootOf(r.base) === root && isBusy(r.status))

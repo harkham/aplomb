@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
-import { todayOf, ZONE_INFO, type Picture, type Project } from '../shared/types.ts'
+import { placeName, todayOf, ZONE_INFO, type Picture, type Project } from '../shared/types.ts'
 import { budgetOf, ESTIMATE, today, type Sheet, type Whole } from './export.ts'
 import { settings } from './settings.ts'
 import { filePath } from './store.ts'
@@ -67,7 +67,7 @@ export async function page(p: Project, groups: Group[], figures: boolean, live?:
     const items = s.items.map((x) => {
       const known = [x.size, figures && x.figures].filter(Boolean).join(', ')
       const sample = samples.get(x.id)
-      return `<li>${sample || x.color ? `<span class="look">${sample ? `<img src="${sample}" alt="" loading="lazy">` : ''}${x.color ? `<u style="background:${x.color}"></u>` : ''}</span>` : ''}<p><small><b style="background:${ZONE_INFO[x.zone].color}"></b>${ZONE_INFO[x.zone].name}</small><strong>${esc(x.name)}</strong>${known ? `<span>${esc(known)}</span>` : ''}</p></li>`
+      return `<li>${sample || x.color ? `<span class="look">${sample ? `<img src="${sample}" alt="" loading="lazy">` : ''}${x.color ? `<u style="background:${x.color}"></u>` : ''}</span>` : ''}<p><small><b style="background:${ZONE_INFO[x.zone].color}"></b>${esc(placeName(x))}</small><strong>${esc(x.name)}</strong>${known ? `<span>${esc(known)}</span>` : ''}</p></li>`
     })
     const mail = !live && company.email && `mailto:${encodeURIComponent(company.email).replace('%40', '@')}?subject=${encodeURIComponent(`${p.name} : je choisis « ${s.name} »`)}&body=${encodeURIComponent(`Bonjour,\n\nPour « ${s.view.name} », je préfère la version « ${s.name} ».\n\n`)}`
     const where = title === s.view.name ? '' : `<p class="where">${esc(s.view.name)}</p>`

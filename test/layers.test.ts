@@ -5,11 +5,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import sharp from 'sharp'
-import type { Layer, Picture } from '../shared/types.ts'
+import { CODE_STEP, zoneCode, type Layer, type Picture } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-layers-'))
 process.env.APLOMB_DATA = data
-const { pansFromSegments, segmentsOf, writeLayer } = await import('../server/layers.ts')
+const { listLayer, pansFromSegments, segmentsOf, writeLayer } = await import('../server/layers.ts')
 const { filePath } = await import('../server/store.ts')
 after(() => fs.rmSync(data, { recursive: true, force: true }))
 
@@ -38,4 +38,15 @@ test('with more roofs than colours, the one that changes keeps its colour in the
   assert.notEqual(colour(4), '0,0,0', 'black would mean: leave it')
   assert.ok([0, 1, 2, 3].every((n) => colour(n) !== colour(4)), 'nor does it share the colour of a roof left as it is')
   assert.equal(off.length, 4, 'the roofs left as they are share what remains')
+})
+
+test('zones saved before each building had its number get one, in a new file', async () => {
+  // As the first versions saved them: a shade of grey per kind of zone.
+  const grey = (zone: 'toit' | 'mur') => { const v = zoneCode(zone) * CODE_STEP; return `rgb(${v},${v},${v})` }
+  fs.mkdirSync(path.dirname(filePath('house', 'x')), { recursive: true })
+  fs.writeFileSync(filePath('house', 'old.png'), await map(shape('50,100 400,100 400,240 50,240', grey('toit')), shape('500,100 850,100 850,240 500,240', grey('toit')), shape('50,240 850,240 850,500 50,500', grey('mur'))))
+  const next = await listLayer('house', 'old.png', { width, height })
+  assert.deepEqual(next.pans!.map((x) => x.zone).sort(), ['mur', 'toit', 'toit'])
+  assert.ok(next.file && next.file !== 'old.png')
+  assert.deepEqual(Object.keys(await listLayer('house', next.file, { width, height })), ['pans'], 'only once')
 })

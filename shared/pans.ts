@@ -1,6 +1,6 @@
 import type { Box, Point } from './plan.ts'
 import { cutFrom, dentsOf, isNewWall, type Dent } from './levels.ts'
-import { CODE_STEP, zoneCode } from './types.ts'
+import { CODE_STEP, ZONES, zoneCode, type Pan } from './types.ts'
 
 /**
  * Le calque d'une photo, découpé en pans : un mur par bâtiment, un versant de toit, une porte... Un pan se choisit et
@@ -84,6 +84,53 @@ export function fromPixels(data: ArrayLike<number>, channels: number, size: Size
     p.off[id] = data[i * channels] ? 0 : 1
   }
   return mark === MARK ? p : level(p)
+}
+
+/** Vrai si le fichier numérote ses pans pour de bon. Sinon, ils se retrouvent à la lecture, et seulement à la taille de la photo. */
+export const isNumbered = (data: ArrayLike<number>, channels: number) => channels >= 3 && data[2] >= MARK
+
+/** Ce qu'on retient de chaque pan sans rouvrir l'image. */
+export function listPans({ ids, zones, off, width, height }: Pans): Pan[] {
+  const count = new Uint32Array(256)
+  const [top, foot] = [new Int32Array(256).fill(height), new Int32Array(256)]
+  for (let i = 0; i < ids.length; i++) {
+    const [id, y] = [ids[i], Math.floor(i / width)]
+    count[id]++
+    if (y < top[id]) top[id] = y
+    foot[id] = y
+  }
+  // Le milieu de sa plus longue ligne, à mi-hauteur : le centre d'un mur en L tomberait à côté. Un pan en deux morceaux peut
+  // n'avoir rien à mi-hauteur : la plus longue de toutes les lignes le remplace alors.
+  const best = Array.from({ length: 256 }, () => ({ run: 0, x: 0, y: 0, middle: false }))
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width;) {
+      const id = ids[y * width + x]
+      const from = x
+      while (x < width && ids[y * width + x] === id) x++
+      if (!id) continue
+      const middle = Math.abs(2 * y - top[id] - foot[id]) <= (foot[id] - top[id]) / 2
+      const b = best[id]
+      if (middle === b.middle ? x - from > b.run : middle) best[id] = { run: x - from, x: (from + x) / 2 / width, y: (y + 0.5) / height, middle }
+    }
+  }
+  const round = (n: number) => Math.round(n * 1e4) / 1e4
+  return best.flatMap(({ x, y }, id) => (id && count[id] ? [{ id, zone: ZONES[zones[id] - 1], share: count[id] / ids.length, x: round(x), y: round(y), ...(off[id] && { off: true }) }] : []))
+}
+
+/** Après une coupe, un dessin ou une nouvelle détection : de quel ancien pan vient chaque nouveau, s'il le recouvre assez. */
+export function originsOf(next: Pans, old: Pans): Map<number, number> {
+  const total = new Uint32Array(256)
+  const hits = new Uint32Array(256 * 256)
+  for (let i = 0; i < next.ids.length; i++) {
+    const [id, from] = [next.ids[i], old.ids[i]]
+    total[id]++
+    if (id && from && old.zones[from] === next.zones[id]) hits[id * 256 + from]++
+  }
+  return new Map(Array.from({ length: 255 }, (_, k) => k + 1).flatMap((id): [number, number][] => {
+    const mine = hits.subarray(id * 256, id * 256 + 256)
+    const most = Math.max(...mine)
+    return most && most > 0.25 * total[id] ? [[id, mine.indexOf(most)]] : []
+  }))
 }
 
 interface Blob extends Box {
