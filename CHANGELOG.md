@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/harkham/aplomb/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* **edit:** see every folder at once, or all the photos in a row ([4001b3c](https://github.com/harkham/aplomb/commit/4001b3c38fad319d0b7a1ef8dbf4d5013c70d188))
+* **zones:** move and delete the points of an outline ([4da5b66](https://github.com/harkham/aplomb/commit/4da5b66ec9345c8e775d27344bfda480475f2ed0))
+* **zones:** tell roofs and walls apart where their height changes ([ce582a4](https://github.com/harkham/aplomb/commit/ce582a4c7b7eccdca50a52850eb70bf29025a6ae))
+
 ## [0.4.0](https://github.com/harkham/aplomb/compare/v0.3.0...v0.4.0) (2026-12-29)
 
 
