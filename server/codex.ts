@@ -61,7 +61,16 @@ interface Request {
   onStart: () => void
 }
 
-export const askCodex = (req: Request) => slot(req.signal, req.onStart, () => exec(req))
+/**
+ * Le petit modèle répond parfois « ok » sans avoir rien dessiné, et recommence si on lui repose la même question. On redemande
+ * donc une fois, à celui qui a meilleur œil. La première réponse n'a presque rien coûté : c'est l'image qui pèse.
+ */
+export const askCodex = (req: Request) => slot(req.signal, req.onStart, async () => {
+  const first = await exec(req)
+  if (first.image || req.look) return first
+  console.error('[codex] aucune image, on redemande. Réponse :', first.text)
+  return exec({ ...req, look: true, prompt: `You must call the image_gen tool before answering: an answer without an image is useless.\n\n${req.prompt}` })
+})
 
 async function exec({ prompt, images, schema, look, signal }: Request): Promise<CodexResult> {
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'aplomb-codex-'))
@@ -79,7 +88,11 @@ async function exec({ prompt, images, schema, look, signal }: Request): Promise<
       const e = JSON.parse(line)
       if (e.type === 'thread.started') threadId = e.thread_id
       if (e.type === 'item.completed' && e.item?.type === 'agent_message') text = e.item.text
-      if (e.type === 'turn.completed' && e.usage) console.log(`[codex] ${model || 'modèle par défaut'}, jetons :`, JSON.stringify(e.usage))
+      if (e.type === 'turn.completed') {
+        // Les coupures d'avant (« Reconnecting... 2/5 ») se sont donc arrangées toutes seules.
+        failure = ''
+        if (e.usage) console.log(`[codex] ${model || 'modèle par défaut'}, jetons :`, JSON.stringify(e.usage))
+      }
       if (e.type === 'error') failure = e.message ?? failure
       if (e.type === 'turn.failed') failure = e.error?.message ?? failure
     }
@@ -108,6 +121,9 @@ async function exec({ prompt, images, schema, look, signal }: Request): Promise<
     return { text, image: await takeImage(threadId) }
   } catch (e) {
     const err = e as Error & { code?: string }
+    // L'image peut être prête alors que la fin de la réponse s'est perdue : elle est déjà décomptée du quota, on la garde.
+    const image = threadId && !signal.aborted ? await takeImage(threadId) : null
+    if (image) return { text: '', image }
     if (err.name === 'AbortError' && !signal.aborted) throw new Error("Pas de réponse au bout de 8 minutes. Relancez.")
     if (err.code === 'ENOENT') throw new Error("Codex n'est pas installé sur cet ordinateur.")
     throw e
