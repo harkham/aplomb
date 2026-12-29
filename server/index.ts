@@ -14,8 +14,8 @@ import { newFiling, piecesOf } from '../shared/filing.ts'
 import { isClean, type Point, type Quad } from '../shared/plan.ts'
 import { isColor, readTint } from '../shared/tint.ts'
 import {
-  angleOf, anglesOf, isBusy, jobsOf, layerOf, mainAngle, MAX_VARIANTS, rootOf, SURFACES, partsOf, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES,
-  type Angle, type Filing, type Gauge, type Look, type Picks, type Picture, type Project, type ProjectSummary, type Reach, type Scale, type Scene, type Spot, type Surface, type Tints, type Variant, type View, type Zone,
+  angleOf, anglesOf, isBusy, jobsOf, layerOf, MAX_VARIANTS, rootOf, SURFACES, partsOf, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES,
+  type Angle, type Filing, type Gauge, type Look, type Picks, type Picture, type Project, type Reach, type Scale, type Scene, type Spot, type Surface, type Tints, type Variant, type View, type Zone,
 } from '../shared/types.ts'
 import { changesOf } from '../shared/same.ts'
 import { isMaquette, type Finishes, type Maquette, type Patch } from '../shared/maquette.ts'
@@ -23,6 +23,7 @@ import { facesOf, guessMaterials } from '../shared/variants.ts'
 import { codexInfo, models } from './codex.ts'
 import { buildPdf, buildZip, safeName, sheetsOf, wholeOf, type Scope } from './export.ts'
 import { buildFiling, buildFilingZip, facadeOf, isPiece, straightFacade } from './filing.ts'
+import { summaryOf } from './home.ts'
 import { storePicture } from './images.ts'
 import {
   assemble, cancel, copyChanges, correctRender, createRenders, detectZones, placeElement, retouch, runAssembly, runRender, runRetouch, saveLayer, stopLayer, undoCopy,
@@ -202,16 +203,7 @@ app.patch('/api/settings', async (c) => {
 })
 
 // Projets
-app.get('/api/projects', (c) =>
-  c.json(listProjects().map((p): ProjectSummary => {
-    const best = p.renders.findLast((r) => r.id === Object.values(p.scenes.findLast((s) => Object.keys(s.picks).length)?.picks ?? {})[0]) ?? p.renders.findLast((r) => r.picture)
-    return {
-      id: p.id, name: p.name, createdAt: p.createdAt, photos: p.photos.length,
-      cover: (best?.picture ?? (p.views[0] && mainAngle(p, p.views[0])?.base) ?? p.photos[0])?.thumb ?? null,
-      scenes: p.scenes.length,
-    }
-  })),
-)
+app.get('/api/projects', (c) => c.json(listProjects().map(summaryOf)))
 app.post('/api/projects', async (c) => {
   const name = text((await body(c)).name, 120)?.trim()
   if (!name) throw fail(400, 'Donnez un nom au projet.')
@@ -872,7 +864,7 @@ app.get('/files/:id/montage/:vid', async (c) => {
   const p = projectOf(c)
   const v = viewOf(p, c)
   const baseId = c.req.query('base')
-  const base = [...anglesOf(p, v).flatMap((a) => versionsOf(v, a.photo)), ...p.scenes.map((s) => s.base), ...p.renders.map((r) => r.base)].find((x) => x.id === baseId)
+  const base = [...anglesOf(p, v).flatMap((a) => [...versionsOf(v, a.photo), todayOf(a.base)]), ...p.scenes.map((s) => s.base), ...p.renders.map((r) => r.base)].find((x) => x.id === baseId)
   if (!base) throw fail(404, 'Image introuvable.')
   const look: Look = {
     picks: picksOf(p, v, Object.fromEntries(ZONES.map((z) => [z, c.req.query(z)]))),

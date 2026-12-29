@@ -59,6 +59,7 @@ anything on the machine.
 | `server/share.ts` | the pages open to whoever has the link, and their comments |
 | `server/measure.ts`, `shared/prices.ts` | areas and usual prices |
 | `server/pdf.ts` | the layout all PDFs share |
+| `server/home.ts` | what the home page shows of each project |
 | `server/store.ts` | reading, saving and converting projects |
 | `shared/types.ts` | what a project is made of |
 | `shared/pans.ts` | the parts of the mask (one per wall face, roof or door): how they are stored in the PNG, split, and snapped to a corner |
@@ -71,7 +72,7 @@ anything on the machine.
 | `shared/variants.ts` | whole-house projects |
 | `shared/catalog.ts` | the catalog; its samples are in `web/public/catalogue/` |
 | `shared/maquette.ts` | the format of the 3D model |
-| `web/src` | the interface; `Renders.tsx` edits a photo, `Rail.tsx` lists the folders and the photos beside it, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Spot.tsx` circles the place to retouch, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
+| `web/src` | the interface; `Home.tsx` lists the projects, `Band.tsx` shows the sides of the house with one plumb line across them, `Renders.tsx` edits a photo, `Rail.tsx` lists the folders and the photos beside it, `Layer.tsx` shows the zones to choose from, `Painter.tsx` splits and draws them, `Spot.tsx` circles the place to retouch, `Placer.tsx` places an element, `viewer.ts` builds the 3D view, `light.ts` and `finish.ts` light it |
 
 The interface, the comments in the code and the names stored in projects are in French.
 
@@ -82,6 +83,7 @@ render on the right, a plumb line in the middle. In French, *d'aplomb* means per
 
 - **Slate** `#202c35`: the house today. **Shutter blue** `#1b588f`: the project, and the buttons that move it forward.
 - **Lichen** `#e3b23c`: the plumb line, so the place where you are (tab, chosen photo, before/after cursor).
+- **Sky** `#a9cfee`: behind the current project, on the home page only.
 - Labels and color swatches follow the slope of the legs of the A (27.5°).
 - On slate, the `.nuit` class switches to the dark version of the logo: white, `#7fb2e0`, lichen.
 - Titles in National Park 600, text in Atkinson Hyperlegible Next.

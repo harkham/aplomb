@@ -167,7 +167,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 [MIT](LICENSE): you can use, change and share Aplomb, as long as you keep the copyright notice.
 
-The farmhouse in the screenshots is a [public domain photo](https://commons.wikimedia.org/wiki/File:Bauernhaus_Paulushofen_(Beilngries).jpg)
+The farmhouse in the screenshots, and in the example of the home page, is a [public domain photo](https://commons.wikimedia.org/wiki/File:Bauernhaus_Paulushofen_(Beilngries).jpg)
 by Kd6=dra (CC0), and the 3D house is invented. The sky comes from
 [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and the grass from
 [ambientCG](https://ambientcg.com/view?id=Grass004) (CC0). The fonts,

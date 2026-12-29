@@ -9,7 +9,7 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import sharp from 'sharp'
 import { codeOf, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
-import { CODE_STEP, isBusy, zoneCode, type Layer, type Project } from '../shared/types.ts'
+import { CODE_STEP, isBusy, zoneCode, type Layer, type Project, type ProjectSummary } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
 /**
@@ -125,6 +125,28 @@ test('without zones, a material does not land just anywhere', async () => {
   const { photos } = await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))
   const { materials } = await call('POST', `/projects/${id}/materials`, { catalogId: 'ardoise' })
   await call('POST', `/projects/${id}/renders`, { wanted: [{ photoId: photos[0].id, materialId: materials[0].id, zone: 'mur' }] }, 400)
+})
+
+test('the home page starts with the project last worked on, and shows one photo per side of the house', async () => {
+  const first = await call('POST', '/projects', { name: 'First' })
+  const second = await call('POST', '/projects', { name: 'Second' })
+  const home = async () => (await call<ProjectSummary[]>('GET', '/projects')).filter((p) => [first.id, second.id].includes(p.id))
+  assert.deepEqual((await home()).map((p) => p.name), ['Second', 'First'])
+  const [street, yard] = (await call('POST', `/projects/${first.id}/views`, { name: 'Street side' }), await call('POST', `/projects/${first.id}/views`, { name: 'Yard' })).views
+  for (const folder of [street, street, street, street, yard]) {
+    const form = await photo('a.jpg')
+    form.set('viewId', folder.id)
+    await call('POST', `/projects/${first.id}/photos`, form)
+  }
+  const [latest, other] = await home()
+  assert.deepEqual([latest.name, latest.photos, other.name, other.sides.length], ['First', 5, 'Second', 0])
+  // One per folder, then other photos so that the page is not left half empty.
+  assert.deepEqual(latest.sides.map((s) => s.name), ['Street side', 'Yard', 'Street side', 'Street side'])
+  assert.equal(new Set(latest.sides.map((s) => s.root)).size, 4)
+  assert.deepEqual([latest.sides[0].project, latest.sides[0].parts], [null, []], 'nothing was changed yet')
+  const shown = await fetch(`${url}${latest.sides[0].today}&mini=1`)
+  assert.equal(shown.headers.get('content-type'), 'image/jpeg')
+  assert.equal((await sharp(Buffer.from(await shown.arrayBuffer())).metadata()).width, 640)
 })
 
 test('another site cannot act on the projects', async () => {

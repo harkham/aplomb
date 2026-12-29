@@ -168,7 +168,7 @@ Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
 
 [MIT](LICENSE) : vous pouvez utiliser, modifier et partager Aplomb, en gardant la mention de copyright.
 
-La ferme des captures est une [photo du domaine public](https://commons.wikimedia.org/wiki/File:Bauernhaus_Paulushofen_(Beilngries).jpg)
+La ferme des captures, et de l'exemple de la page d'accueil, est une [photo du domaine public](https://commons.wikimedia.org/wiki/File:Bauernhaus_Paulushofen_(Beilngries).jpg)
 de Kd6=dra (CC0), et la maison en 3D est inventée. Le ciel vient de
 [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) et l'herbe
 d'[ambientCG](https://ambientcg.com/view?id=Grass004) (CC0). Les polices,

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { tintKey } from '../../shared/tint.ts'
-import { layerOf, partsOf, projectIsBusy, type CodexInfo, type Look, type Picture, type Project, type View } from '../../shared/types.ts'
+import { projectIsBusy, type CodexInfo, type Picture, type Project } from '../../shared/types.ts'
+
+export { montage } from '../../shared/montage.ts'
 
 export async function call<T>(method: string, url: string, data?: unknown): Promise<T> {
   const form = data instanceof FormData
@@ -18,19 +19,6 @@ export async function call<T>(method: string, url: string, data?: unknown): Prom
 
 export const src = (projectId: string, pic: Picture, size: 'full' | 'thumb' = 'thumb') =>
   `/files/${projectId}/${size === 'full' ? pic.file : pic.thumb}`
-
-/** Adresse de la photo avec les rendus et les teintes choisis, montée par le serveur sans appel à Codex. */
-export function montage(p: Project, v: View, base: Picture, look: Look, size?: 'mini' | 'moyen') {
-  const q = new URLSearchParams({ base: base.id })
-  for (const { zone, render, tint } of partsOf(p, v, base, look)) {
-    if (render) q.set(zone, render.id)
-    if (tint) q.set(`t-${zone}`, tintKey(tint))
-  }
-  const layer = layerOf(v, base)?.file
-  if (layer) q.set('calque', layer)
-  if (size) q.set(size, '1')
-  return `/files/${p.id}/montage/${v.id}?${q}`
-}
 
 /** État de Codex (modèle, quota), partagé par toutes les pages. */
 export const Codex = createContext<{ info: CodexInfo | null; refresh: () => void; openSettings: () => void }>({ info: null, refresh() {}, openSettings() {} })
