@@ -14,11 +14,11 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 
 Sur un ordinateur, tout tient dans l'écran, sans faire défiler la page :
 
-- **à gauche, les photos** du dossier. « Replier » n'en laisse que de petites vignettes ; dans une fenêtre étroite, elles sont déjà repliées et s'ouvrent par-dessus ;
+- **à gauche, les photos**. « Dossiers » montre la liste des dossiers et, dessous, les photos de celui qui est ouvert ; « Photos » montre toutes les photos à la suite, sans dossier. Le choix est gardé sur cet appareil. La flèche replie la colonne et n'en laisse que de petites vignettes ; dans une fenêtre étroite, elle est déjà repliée et s'ouvre par-dessus ;
 - **au milieu, la photo ouverte**, et une ligne dessous : ce qui est posé (toucher un nom ouvre ses matériaux), le budget, « Retenir cette version » et « Appliquer aux autres photos » ;
 - **à droite, quatre onglets** : « Zones » dit ce qui peut changer, « Matériaux » le change, « Retoucher » corrige un détail de la photo, « Versions » garde les choix retenus et permet de télécharger l'image ou sa planche PDF.
 
-Sur un téléphone, les photos sont une bande en haut, et les onglets viennent sous la photo.
+Sur un téléphone, les photos sont une bande en haut, et les onglets viennent sous la photo. La liste au-dessus de la bande choisit un dossier, ou « Toutes les photos ».
 
 ## Reprendre les mêmes changements
 
