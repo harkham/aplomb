@@ -144,7 +144,10 @@ rester derrière un mot de passe.
 
 ## Vos photos et vos données
 
-- **Tout est dans le dossier `data/`** (un volume avec Docker) : un dossier par projet. Copiez-le pour le sauvegarder.
+- **Tout est dans le dossier `data/`** (un volume avec Docker) : un dossier par projet. Copiez-le sur un autre disque
+  pour le sauvegarder.
+- **Une erreur se rattrape** : Aplomb garde une copie de chaque projet pour chaque jour où il a changé, et les projets
+  supprimés restent dans la corbeille. Les deux durent 30 jours, sur le même disque.
 - **Les photos sur lesquelles Codex travaille sont envoyées à OpenAI**, avec vos consignes. Les photos perdent leurs
   métadonnées en arrivant dans Aplomb, position GPS comprise.
 - **L'adresse de la maison** ne va qu'au service public des cartes (IGN), si vous utilisez la page Mairie.

@@ -149,24 +149,27 @@ export function moveAngle(p: Project, root: string, from: View, to: View, before
 /** Une fois tout rangé, il n'y a plus rien à ranger. */
 export const dropLoose = (p: Project) => { p.views = p.views.filter((v) => !v.loose || v.photoIds.length || v.assemblies.length) }
 
-for (const id of fs.readdirSync(PROJECTS)) {
+/** Lit un projet sur le disque. Aucun travail ne peut encore y tourner : ceux qui étaient en cours sont donc interrompus. */
+export function openProject(id: string): Project | undefined {
   const file = path.join(PROJECTS, id, 'projet.json')
-  if (!fs.existsSync(file)) continue
+  if (!fs.existsSync(file)) return undefined
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as Project
     // L'ancien fichier reste à côté : une mise à jour ne doit jamais faire perdre un projet.
     if (saved.version !== 3) fs.copyFileSync(file, path.join(PROJECTS, id, `projet-v${saved.version ?? 1}.json`))
     const p = upgrade(saved)
-    // Le serveur vient de démarrer : aucun travail ne peut encore tourner.
     const interrupted = "Interrompu par l'arrêt de l'application."
     for (const job of [...p.renders, ...p.views.flatMap(jobsOf)]) if (isBusy(job.status)) Object.assign(job, { status: 'error', error: interrupted })
     for (const m of p.materials) makeOwn(m)
     projects.set(p.id, p)
     touched.set(p.id, fs.statSync(file).mtimeMs)
+    return p
   } catch (e) {
     console.error(`Projet illisible, ignoré : ${file}`, e)
+    return undefined
   }
 }
+for (const id of fs.readdirSync(PROJECTS)) openProject(id)
 
 /** Le dernier travaillé d'abord. */
 export const listProjects = () => [...projects.values()].sort((a, b) => touchedAt(b) - touchedAt(a))
@@ -192,9 +195,12 @@ export function createProject(name: string): Project {
   return p
 }
 
+/** Un travail arrêté peut finir après coup. Le projet a pu être supprimé, ou remplacé par une de ses copies : il n'y touche plus. */
+const isGone = (p: Project) => projects.get(p.id) !== p
+
 /** Écriture atomique : un arrêt brutal ne laisse jamais un projet à moitié écrit. */
 export function save(p: Project): Project {
-  if (!projects.has(p.id)) return p
+  if (isGone(p)) return p
   p.rev++
   const file = path.join(projectDir(p.id), 'projet.json')
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(p, null, 2))
@@ -203,10 +209,10 @@ export function save(p: Project): Project {
   return p
 }
 
-export function deleteProject(id: string) {
-  if (!projects.delete(id)) return
+/** Oublie un projet, sans toucher à ses fichiers. */
+export function closeProject(id: string) {
+  projects.delete(id)
   touched.delete(id)
-  fs.rmSync(projectDir(id), { recursive: true, force: true })
 }
 
 const jobPictures = (v: View) => [...v.assemblies.map((a) => a.picture), ...v.retouches.flatMap((r) => [r.from, r.picture])]
@@ -230,7 +236,7 @@ export function dropPicture(p: Project, pic?: Picture) {
 
 /** Pour les calques et les masques, qui n'appartiennent qu'à un seul travail. */
 export function dropFile(p: Project, file?: string) {
-  if (file) fs.rmSync(filePath(p.id, file), { force: true })
+  if (file && !isGone(p)) fs.rmSync(filePath(p.id, file), { force: true })
 }
 
 /** Retire un rendu partout où il est posé. Une version retenue qui ne pose plus rien disparaît. */

@@ -16,6 +16,14 @@ Le projet touché en dernier est en grand, avec une photo par côté de la maiso
 
 Quand la maison a peu de dossiers, d'autres photos complètent la bande, jusqu'à quatre ; elle s'arrête à dix côtés. Les autres projets sont dessous, du plus récent au plus ancien, et « nouvel avis » signale ceux où quelqu'un a répondu à un lien partagé.
 
+### Revenir en arrière
+
+**La corbeille.** « Supprimer » met le projet à la corbeille, en bas de l'accueil. Il y reste 30 jours, et « Reprendre » le remet tel qu'il était. Pendant ce temps, son lien de partage ne s'ouvre plus. « Supprimer », dans la corbeille, l'efface tout de suite avec ses sauvegardes.
+
+**Les sauvegardes.** Chaque jour où un projet a changé, Aplomb en garde une copie complète pendant 30 jours : photos, images créées, zones, choix, dossier pour la mairie. Elle se fait peu après minuit, ou au prochain démarrage. « Sauvegardes », sous le nom du projet, montre la liste et permet de revenir à l'une d'elles. Tout le projet est alors remplacé, mais son état actuel rejoint d'abord la liste. On ne peut pas reprendre une seule photo.
+
+Tout cela reste sur le même disque que le projet : c'est un filet contre une erreur, pas contre une panne. Pour une copie ailleurs, voir « Données ».
+
 ## L'écran « Modifier »
 
 Sur un ordinateur, tout tient dans l'écran, sans faire défiler la page :
@@ -159,4 +167,4 @@ Les rendus sont des images de synthèse, et les surfaces des estimations : tout 
 
 ## Données
 
-Tout est dans `data/`, ignoré par git : un dossier par projet, avec `projet.json` et les images, et `reglages.json` pour le modèle et l'entreprise. Pour sauvegarder, copier ce dossier. Un projet d'une ancienne version est converti au premier lancement, et son ancien fichier reste à côté (`projet-v2.json`). Les photos perdent leurs métadonnées (dont la position GPS) à l'arrivée. Les images utiles à un travail de Codex sont envoyées à OpenAI. Dans l'onglet « Mairie », l'adresse et la position du terrain sont envoyées aux services de l'IGN (cartes, cadastre, urbanisme), jamais les photos.
+Tout est dans `data/`, ignoré par git : un dossier par projet, avec `projet.json` et les images, et `reglages.json` pour le modèle et l'entreprise. `data/copies/` contient les sauvegardes de chaque jour, et `data/corbeille/` les projets supprimés. Une sauvegarde partage ses images avec le projet : elle ne prend presque pas de place. Pour se protéger d'une panne, copier le dossier `data/` sur un autre disque. Un projet d'une ancienne version est converti au premier lancement, et son ancien fichier reste à côté (`projet-v2.json`). Les photos perdent leurs métadonnées (dont la position GPS) à l'arrivée. Les images utiles à un travail de Codex sont envoyées à OpenAI. Dans l'onglet « Mairie », l'adresse et la position du terrain sont envoyées aux services de l'IGN (cartes, cadastre, urbanisme), jamais les photos.

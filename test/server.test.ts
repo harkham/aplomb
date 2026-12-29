@@ -12,7 +12,7 @@ import { describe, outdated } from '../shared/filing.ts'
 import { montage } from '../shared/montage.ts'
 import { codeOf, emptyPans, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
 import { isSame } from '../shared/same.ts'
-import { angleOf, CODE_STEP, isBusy, partsOf, zoneCode, type Layer, type Project, type ProjectSummary } from '../shared/types.ts'
+import { angleOf, CODE_STEP, isBusy, partsOf, zoneCode, type Layer, type Project, type ProjectCopy, type ProjectSummary, type TrashedProject } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
 /**
@@ -122,6 +122,29 @@ test('projects survive a restart', async () => {
   const p = await call('GET', `/projects/${id}`)
   assert.equal(p.name, 'Kept')
   assert.equal(p.materials[0].surface, 'toit')
+})
+
+test('a deleted project leaves the site at once, and comes back from the trash after a restart', async () => {
+  const { id } = await call('POST', '/projects', { name: 'Regretted' })
+  const { photos } = await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))
+  const image = () => fetch(`${url}/files/${id}/${photos[0].file}`).then((r) => r.status)
+  await call('DELETE', `/projects/${id}`)
+  assert.equal(await image(), 404)
+  await call('GET', `/projects/${id}`, undefined, 404)
+  await stop()
+  await start()
+  assert.ok((await call<TrashedProject[]>('GET', '/trash')).some((x) => x.id === id))
+  assert.equal((await call('POST', `/trash/${id}/restore`)).name, 'Regretted')
+  assert.equal(await image(), 200)
+  await call('POST', `/trash/${id}/restore`, undefined, 404)
+
+  // The copy of the day is made when the app starts.
+  await stop()
+  await start()
+  const [copy] = await call<ProjectCopy[]>('GET', `/projects/${id}/copies`)
+  await call('PATCH', `/projects/${id}`, { name: 'Renamed' })
+  assert.equal((await call('POST', `/projects/${id}/copies/${copy.at}/restore`)).name, 'Regretted')
+  await call('POST', `/projects/${id}/copies/1/restore`, undefined, 404)
 })
 
 test('without zones, a material does not land just anywhere', async () => {

@@ -144,7 +144,10 @@ The [changelog](CHANGELOG.md) says what is new, and the settings show the versio
 
 ## Your photos and your data
 
-- **Everything is in the `data/` folder** (a volume with Docker): one folder per project. Copy it to back it up.
+- **Everything is in the `data/` folder** (a volume with Docker): one folder per project. Copy it to another disk to
+  back it up.
+- **A mistake can be undone**: Aplomb keeps a copy of each project for every day it changed, and deleted projects stay in the
+  trash. Both last 30 days, on the same disk.
 - **The photos Codex works on are sent to OpenAI**, with your instructions. Photos lose their metadata as they arrive in
   Aplomb, GPS position included.
 - **The address of the house** goes only to the French public map service (IGN), if you use the town hall page.
