@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { CATALOG } from '../../shared/catalog.ts'
 import { LOOSE, SAMPLE_WIDTH, type Finish, type Finishes, type Patch } from '../../shared/maquette.ts'
 import { PAINTS } from '../../shared/paints.ts'
-import { surfaceOf, ZONE_INFO, ZONES, type Project, type Zone } from '../../shared/types.ts'
+import { OUTSIDE, surfaceOf, ZONE_INFO, type Project, type Zone } from '../../shared/types.ts'
 import { src, type Act } from './api.ts'
 import { type Source } from './skin.ts'
 import { Viewer, type Hit, type Skin, type Slot } from './viewer.ts'
 
-const PARTS: Zone[] = ZONES.filter((z) => z !== 'soubassement')
+const PARTS: Zone[] = OUTSIDE.filter((z) => z !== 'soubassement')
 /** « Partout » : le même choix sur tous les bâtiments. */
 const ALL = ''
 const sample = (id: string): Source => ({ url: `/catalogue/${id}.jpg`, w: SAMPLE_WIDTH[id] ?? 1, loose: LOOSE.has(id) })

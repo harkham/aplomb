@@ -16,6 +16,8 @@ export function montage(p: Project, v: View, base: Picture, look: Look, size?: '
   }
   const layer = layerOf(v, base)?.file
   if (layer) q.set('calque', layer)
+  // Ce qui se voit en dépend aussi : une page ouverte pendant qu'on change la sorte du dossier garderait la mauvaise image.
+  if (v.inside) q.set('piece', '1')
   if (size) q.set(size, '1')
   return `/files/${p.id}/montage/${v.id}?${q}`
 }

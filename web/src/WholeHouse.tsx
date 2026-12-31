@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { costText, missingText, totalOf } from '../../shared/prices.ts'
 import { PAINTS } from '../../shared/paints.ts'
-import { MAX_VARIANTS, partsOf, surfaceOf, ZONE_INFO, ZONES, type Project, type Variant, type Zone } from '../../shared/types.ts'
+import { MAX_VARIANTS, OUTSIDE, partsOf, surfaceOf, ZONE_INFO, type Project, type Variant, type Zone } from '../../shared/types.ts'
 import { facesOf, type Face } from '../../shared/variants.ts'
 import { montage, useCodex, type Act } from './api.ts'
 import { Remarks, remarksOn } from './Share.tsx'
@@ -20,7 +20,7 @@ export function WholeHouse({ project: p, act, onOpen }: { project: Project; act:
       </div>
       {!variants.length ? (
         <div className="entire-start">
-          <p>Composez un projet complet : un enduit, une toiture, une couleur de volets. Aplomb l'applique à une photo de chaque dossier et additionne le budget. Vous pourrez en comparer jusqu'à trois.</p>
+          <p>Composez un projet complet : un enduit, une toiture, une couleur de volets. Aplomb l'applique à une photo de chaque côté de la maison et additionne le budget. Vous pourrez en comparer jusqu'à trois.{p.views.some((v) => v.inside) && ' Les pièces ne sont pas concernées : elles se changent une par une.'}</p>
           <p className="hint">Les images déjà faites sont reprises. Il ne vous sera demandé que celles qui manquent.</p>
           <button type="button" className="primary" onClick={() => act('POST', '/variants')}>Composer un premier projet</button>
         </div>
@@ -60,7 +60,7 @@ function Card({ project: p, variant: x, faces, act }: { project: Project; varian
   const { info } = useCodex()
   const [asking, setAsking] = useState(false)
   const path = `/variants/${x.id}`
-  const zones = ZONES.filter((z) => z !== 'soubassement' || x.materials.soubassement || p.views.some((v) => v.layers.some((l) => l.shares.soubassement)))
+  const zones = OUTSIDE.filter((z) => z !== 'soubassement' || x.materials.soubassement || p.views.some((v) => v.layers.some((l) => l.shares.soubassement)))
   const missing = faces.reduce((n, f) => n + f.missing.length, 0)
   const running = faces.reduce((n, f) => n + f.running, 0)
   const total = totalOf(faces.flatMap((f) => f.costs))

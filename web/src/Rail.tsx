@@ -44,6 +44,8 @@ export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat }: 
 }) {
   const nav = useRef<HTMLElement>(null)
   const link = (to: string) => `#/${p.id}/rendus/${to}`
+  // Un projet complet ne concerne que le dehors.
+  const entire = whole || p.views.some((v) => !v.inside && anglesOf(p, v).length)
   // Le dossier et la photo ouverts restent visibles dans leur liste, sans faire bouger la page.
   useEffect(() => {
     for (const on of nav.current?.querySelectorAll<HTMLElement>('ul [aria-current]') ?? []) {
@@ -82,11 +84,11 @@ export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat }: 
       </div>
       {/* Sur un téléphone, à la place des boutons et des dossiers. */}
       <select aria-label="Dossier" value={whole ? WHOLE : flat ? ALL : here.view.id} onChange={(e) => choose(e.target.value)}>
-        <option value={WHOLE}>Toute la maison : comparer des projets</option>
+        {entire && <option value={WHOLE}>Toute la maison : comparer des projets</option>}
         <option value={ALL}>Toutes les photos</option>
         {folders.map(({ view }) => <option key={view.id} value={view.id}>{view.name}</option>)}
       </select>
-      <a className="all" href={link(WHOLE)} aria-current={whole ? 'page' : undefined}><span>Toute la maison</span><small>{p.variants?.length ? plural(p.variants.length, 'projet complet', 'projets complets') : 'Comparer des projets'}</small></a>
+      {entire && <a className="all" href={link(WHOLE)} aria-current={whole ? 'page' : undefined}><span>Toute la maison</span><small>{p.variants?.length ? plural(p.variants.length, 'projet complet', 'projets complets') : 'Comparer des projets'}</small></a>}
       {!flat && (
         <ul className="rail-folders" aria-label="Dossiers">
           {folders.map(({ view, angles, open, first }) => (

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import type { View } from '../../shared/types.ts'
 import { spotPng, type Spot } from './Spot.tsx'
 import { sideBySide } from './ui.tsx'
 
@@ -89,10 +90,15 @@ const Lasso = () => (
   </svg>
 )
 
-export const RETOUCH = {
+const RETOUCH = {
   label: 'Que faut-il changer ?',
   placeholder: 'Ex. : ouvre le volet de la fenêtre du haut à droite',
   examples: ['Enlève la voiture', 'Ouvre les volets', 'Enlève les pots de fleurs', 'Enlève les fils électriques', 'Mets un ciel bleu dégagé'],
   submit: 'Retoucher la photo',
   where: "Plus précis : le reste de la photo ne bougera pas. Sinon, Aplomb cherche l'endroit d'après votre phrase.",
 }
+export const retouchIn = ({ inside }: Pick<View, 'inside'>) => (inside ? {
+  ...RETOUCH,
+  placeholder: 'Ex. : enlève les cadres du mur du fond',
+  examples: ['Enlève les cadres et les étagères', 'Enlève le canapé', 'Enlève les rideaux', 'Enlève les fils et les câbles', 'Peins le radiateur de la couleur du mur'],
+} : RETOUCH)

@@ -12,7 +12,7 @@ import { describe, outdated } from '../shared/filing.ts'
 import { montage } from '../shared/montage.ts'
 import { codeOf, emptyPans, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
 import { isSame } from '../shared/same.ts'
-import { angleOf, CODE_STEP, isBusy, partsOf, zoneCode, type Layer, type Project, type ProjectCopy, type ProjectSummary, type TrashedProject } from '../shared/types.ts'
+import { angleOf, CODE_STEP, isBusy, isMisread, partsOf, zoneCode, type Layer, type Project, type ProjectCopy, type ProjectSummary, type TrashedProject } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
 /**
@@ -427,4 +427,70 @@ test('two buildings carry different roofs, on the photo, in the town hall file a
   // The zones are drawn again, with other numbers and another edge: each roof keeps its finish.
   p = await call('PUT', `/projects/${id}/photos/${a}/layer`, await twoRoofs(6, 4, 400))
   assert.deepEqual(parts().map(([, where, what]) => [where, what]).sort(), [['à droite', '#e3b23c'], ['à gauche', 'render']])
+})
+
+test('a photo taken indoors gets its own room, where only the walls change', async () => {
+  const rect = (x: number, w: number, fill: string) => `<rect x="${x}" y="0" width="${w}" height="500" fill="${fill}"/>`
+  await sharp(Buffer.from(`<svg width="900" height="600"><rect width="900" height="600" fill="#000"/>${rect(0, 450, '#f00')}${rect(450, 450, '#f0f')}</svg>`)).png().toFile(path.join(data, 'map.png'))
+  const { id } = await call('POST', '/projects', { name: 'Flat' })
+  const roots: string[] = []
+  for (const name of ['a.jpg', 'b.jpg', 'street.jpg']) roots.push((await call('POST', `/projects/${id}/photos`, await photo(name))).photos.at(-1)!.id)
+  const [a, b, street] = roots
+  const detected = async (root: string) => {
+    await call('POST', `/projects/${id}/photos/${root}/layer/detect`)
+    const layer = (p: Project) => layersOf(p).find((l) => l.pictureId === root)!
+    const p = await until(id, (p) => !isBusy(layer(p).status))
+    assert.equal(layer(p).status, 'done', layer(p).error)
+    return { p, zones: layer(p).pans!.map((x) => x.zone) }
+  }
+
+  // Searched before they were filed, the photos were taken for facades. In their room, their zones are to be found again.
+  for (const root of [a, b]) assert.deepEqual((await detected(root)).zones, ['mur', 'mur'])
+  let p = await call('POST', `/projects/${id}/views`, { photoIds: [a, b], inside: true })
+  const room = () => p.views.find((v) => v.inside)!
+  assert.deepEqual([room().name, room().photoIds], ['Nouvelle pièce', [a, b]])
+  assert.ok(isMisread(room(), layersOf(p)[0]))
+  const found = await detected(a)
+  assert.deepEqual(found.zones, ['interieur', 'interieur'])
+
+  // A stripe of wallpaper on one wall, a colour on the other: it takes a single image.
+  const [left, right] = layersOf(found.p).find((l) => l.pictureId === a)!.pans!.sort((x, y) => x.x - y.x).map((x) => x.id)
+  const lime = (await call('POST', `/projects/${id}/materials`, { catalogId: 'chaux-talochee' })).materials[0].id
+  const paper = (await call('POST', `/projects/${id}/materials`, { catalogId: 'papier-rayures' })).materials.at(-1)!.id
+  const lay = (photoId: string, materialId: string, zone: string, pan?: number, status?: number) => call('POST', `/projects/${id}/renders`, { wanted: [{ photoId, materialId, zone, pan }], count: 1 }, status)
+  await lay(a, lime, 'interieur', undefined, 400)
+  await lay(b, lime, 'mur', undefined, 400)
+  await lay(street, paper, 'interieur', undefined, 400)
+  const before = callCount()
+  await lay(a, paper, 'interieur', left)
+  p = await until(id, (p) => p.renders.every((r) => !isBusy(r.status)))
+  assert.equal(p.renders[0].status, 'done', p.renders[0].error)
+  p = await call('PATCH', `/projects/${id}/photos/${a}`, { own: { ...room().works[a]?.own, [left]: { zone: 'interieur', pick: p.renders[0].id }, [right]: { zone: 'interieur', tint: { to: '#22384d', name: 'bleu nuit' } } } })
+  assert.equal(callCount() - before, 1)
+  const names = (root: string) => { const { view, base, work } = angleOf(p, root)!; return partsOf(p, view, base, work).map((x) => [x.where, x.name]) }
+  assert.deepEqual(names(a), [['à gauche', 'Papier peint à rayures, beige et blanc'], ['à droite', 'Peinture bleu nuit']])
+
+  // The next photo of the room follows, once its own walls are found again. A facade cannot.
+  await call('POST', `/projects/${id}/photos/${a}/copy`, { to: [street] }, 400)
+  await call('POST', `/projects/${id}/photos/${a}/copy`, { to: [b] })
+  p = await until(id, (p) => ['done', 'error'].includes(angleOf(p, b)!.work.copy?.status ?? '') && p.renders.every((r) => !isBusy(r.status)))
+  assert.equal(angleOf(p, b)!.work.copy!.status, 'done', angleOf(p, b)!.work.copy!.error)
+  assert.deepEqual(layersOf(p).find((l) => l.pictureId === b)!.pans!.map((x) => x.zone), ['interieur', 'interieur'])
+
+  // A room is on the home page and in the boards, and has nothing to do with the town hall.
+  p = await call('POST', `/projects/${id}/scenes`, { photoId: a })
+  assert.deepEqual([describe(p), outdated(p)], ['', []])
+  const [home] = await call<ProjectSummary[]>('GET', '/projects')
+  assert.equal(home.sides[0].name, 'Nouvelle pièce')
+  assert.equal((await fetch(`${url}/api/projects/${id}/export/pdf`)).status, 200)
+
+  // The address of an image says everything it shows: browsers keep it for good, even when the folder changes its kind.
+  const image = async (address: string) => Buffer.from(await (await fetch(url + address)).arrayBuffer())
+  const { view, base, work } = angleOf(p, a)!
+  const [painted, bare] = [montage(p, view, base, work), montage(p, view, base, { picks: {} })]
+  p = await call('PATCH', `/projects/${id}/views/${view.id}`, { inside: false })
+  assert.equal(p.views.some((v) => v.inside), false)
+  const late = await image(painted)
+  p = await call('PATCH', `/projects/${id}/views/${view.id}`, { inside: true })
+  assert.ok(late.equals(await image(painted)) && !late.equals(await image(bare)))
 })

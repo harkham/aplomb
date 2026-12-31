@@ -42,8 +42,8 @@ export function Catalogue({ project: p, surface: first, act, onAdded, onClose }:
         </div>
       )}
       <Dropzone uploading={uploading} onFiles={drop}>
-        <strong>{element ? `Déposez la photo de votre ${kind.toLowerCase()}` : 'Déposez la photo de votre matériau'}</strong>
-        <small>{element ? 'Même prise de biais, ou sur une autre maison.' : 'Un échantillon, un gros plan ou une autre maison. Aplomb reprend sa texture et sa couleur, rien à écrire.'}</small>
+        <strong>{element ? `Déposez la photo de votre ${kind.toLowerCase()}` : surface === 'interieur' ? 'Déposez la photo de votre papier peint ou de votre peinture' : 'Déposez la photo de votre matériau'}</strong>
+        <small>{element ? 'Même prise de biais, ou sur une autre maison.' : surface === 'interieur' ? 'Un rouleau, la page du magasin ou une autre pièce. Aplomb reprend ses motifs et ses couleurs, rien à écrire.' : 'Un échantillon, un gros plan ou une autre maison. Aplomb reprend sa texture et sa couleur, rien à écrire.'}</small>
       </Dropzone>
       <h3>{element ? 'Ou un modèle courant' : 'Ou un matériau courant'}</h3>
       <ul className={element ? 'catalogue whole' : 'catalogue'}>
@@ -61,7 +61,7 @@ export function Catalogue({ project: p, surface: first, act, onAdded, onClose }:
         <summary>Pas de photo ? Décrivez-le</summary>
         <form className="add" onSubmit={(e: FormEvent) => { e.preventDefault(); add({ name, surface }) }}>
           <div className="row">
-            <input aria-label="Description" value={name} onChange={(e) => setName(e.target.value)} placeholder={element ? 'Ex. : porte de garage en bois, deux vantaux' : 'Ex. : zinc à joint debout, gris foncé'} maxLength={80} required />
+            <input aria-label="Description" value={name} onChange={(e) => setName(e.target.value)} placeholder={element ? 'Ex. : porte de garage en bois, deux vantaux' : surface === 'interieur' ? 'Ex. : papier peint à petits pois blancs sur fond bleu gris' : 'Ex. : zinc à joint debout, gris foncé'} maxLength={80} required />
             <button type="submit" disabled={!!adding}>Ajouter</button>
           </div>
         </form>

@@ -60,19 +60,21 @@ export const rootOf = (x: Picture) => x.root ?? x.id
 
 export type Status = 'queued' | 'running' | 'done' | 'error'
 
-/** Les parties de la maison qu'on peut changer, dans l'ordre de leur code sur le calque (1, 2, 3...). */
-export const ZONES = ['mur', 'soubassement', 'toit', 'menuiserie', 'sol'] as const
+/** Les parties de la maison qu'on peut changer, dans l'ordre de leur code sur le calque (1, 2, 3...) : une nouvelle va à la fin. */
+export const ZONES = ['mur', 'soubassement', 'toit', 'menuiserie', 'sol', 'interieur'] as const
 export type Zone = (typeof ZONES)[number]
+/** Celles qu'on voit du dehors. */
+export const OUTSIDE = ZONES.filter((z) => z !== 'interieur')
 /**
  * Un matériau va sur une famille de zones : un enduit convient au mur comme au soubassement.
  * « element » n'est pas une zone : c'est un objet qu'on place où l'on veut sur la photo.
  */
 export type Surface = Exclude<Zone, 'soubassement'> | 'element'
-export const SURFACES: Surface[] = ['mur', 'toit', 'menuiserie', 'sol', 'element']
+export const SURFACES: Surface[] = ['mur', 'toit', 'menuiserie', 'sol', 'element', 'interieur']
 
 export const surfaceOf = (z: Zone): Surface => (z === 'soubassement' ? 'mur' : z)
 export const zoneCode = (z: Zone) => ZONES.indexOf(z) + 1
-/** Écart entre deux codes dans le fichier du calque, pour qu'un arrondi ne change jamais une zone. */
+/** Écart entre deux codes dans le fichier du calque, pour qu'un arrondi ne change jamais une zone. Tout doit tenir sur un octet : il n'y a plus de place pour une septième zone. */
 export const CODE_STEP = 40
 
 export const ZONE_INFO: Record<Zone | 'element', { name: string; the: string; of: string; color: string }> = {
@@ -81,6 +83,7 @@ export const ZONE_INFO: Record<Zone | 'element', { name: string; the: string; of
   toit: { name: 'Toiture', the: 'la toiture', of: 'de la toiture', color: '#2f86e8' },
   menuiserie: { name: 'Portes et volets', the: 'les portes et volets', of: 'des portes et volets', color: '#26a869' },
   sol: { name: 'Sol', the: 'le sol', of: 'du sol', color: '#e3b23c' },
+  interieur: { name: 'Murs intérieurs', the: 'les murs intérieurs', of: 'des murs intérieurs', color: '#0f9fb0' },
   element: { name: 'Éléments ajoutés', the: 'les éléments ajoutés', of: 'des éléments ajoutés', color: '#d6336c' },
 }
 
@@ -231,10 +234,12 @@ export interface Work extends Look {
   copy?: Copy
 }
 
-/** Un dossier : les photos d'un même côté de la maison, prises sous plusieurs angles. */
+/** Un dossier : les photos d'un même côté de la maison, ou d'une même pièce, prises sous plusieurs angles. */
 export interface View {
   id: string
   name: string
+  /** Une pièce, photographiée du dedans : on n'y change que ses murs. Absent : un côté de la maison. */
+  inside?: boolean
   /** Les photos pas encore rangées. Ce dossier-là se crée et disparaît tout seul. */
   loose?: boolean
   /** Une photo n'est que dans un seul dossier. */
@@ -553,10 +558,16 @@ export interface Part {
   tint?: Tint
 }
 
+/** Ici, changer la couleur, c'est peindre. Sur une façade ou un toit, le matériau reste et seule sa teinte change. */
+export const isPainted = (zone: Zone) => zone === 'menuiserie' || zone === 'interieur'
+
+/** Rien d'autre qu'une peinture sur ce support. Sans matériau, la teinte en est une. */
+export const isPaint = (material?: Pick<Material, 'name'>) => !material || /^(peinture|menuiseries)\b/i.test(material.name)
+
 /** « Enduit gratté, blanc cassé » reteinté devient « Enduit gratté, teinte ocre jaune ». */
 export function partName(zone: Zone, material?: Material, tint?: Tint) {
   if (!tint) return material!.name
-  if (zone === 'menuiserie' && (!material || /^(peinture|menuiseries)\b/i.test(material.name))) return `Peinture ${tint.name}`
+  if (isPainted(zone) && isPaint(material)) return `Peinture ${tint.name}`
   return `${material ? material.name.split(',')[0] : ZONE_INFO[zone].name}, teinte ${tint.name}`
 }
 
@@ -584,7 +595,8 @@ export const placeName = ({ zone, where }: { zone: Zone | 'element'; where?: str
 
 /**
  * Ce qu'on peut vraiment montrer : les rendus terminés faits sur cette photo, et les teintes des zones présentes sur le calque.
- * Une zone donne une seule partie, ou plusieurs si ses pans ne portent pas tous la même chose.
+ * Une zone donne une seule partie, ou plusieurs si ses pans ne portent pas tous la même chose. Une façade classée par erreur dans
+ * une pièce ne perd rien : ce qu'on y avait posé revient avec elle dehors.
  */
 export function partsOf(p: Project, view: View, base: Picture, { picks, tints, own }: Look): Part[] {
   const layer = layerOf(view, base)
@@ -595,7 +607,7 @@ export function partsOf(p: Project, view: View, base: Picture, { picks, tints, o
     const tint = layer?.file && layer.shares[zone] ? wanted : undefined
     return render || tint ? { zone, render, material, tint, name: partName(zone, material, tint) } : null
   }
-  return ZONES.flatMap((zone): Part[] => {
+  return zonesIn(view).flatMap((zone): Part[] => {
     const pans = pansOf(layer, zone)
     const mine = (x: Pan) => (own?.[x.id]?.zone === zone ? own[x.id] : undefined)
     if (!pans.some(mine)) {
@@ -622,11 +634,18 @@ export const mainAngle = (p: Project, view: View): Angle | undefined => {
   const all = anglesOf(p, view)
   return all.find((a) => isChanged(p, a)) ?? all.find((a) => layerOf(view, a.base)?.file) ?? all[0]
 }
-/** Une photo par dossier. Les photos pas encore rangées ne comptent que si on y a travaillé. */
-export const sidesOf = (p: Project): Angle[] => p.views.flatMap((v) => {
+/** Une photo par dossier, pièces comprises. Les photos pas encore rangées ne comptent que si on y a travaillé. */
+export const mainAngles = (p: Project): Angle[] => p.views.flatMap((v) => {
   const main = mainAngle(p, v)
   return main && (!v.loose || isChanged(p, main)) ? [main] : []
 })
+/** Une photo par côté de la maison, vue du dehors. */
+export const sidesOf = (p: Project): Angle[] => mainAngles(p).filter((a) => !a.view.inside)
+
+/** Ce qui se change dans un dossier : les murs d'une pièce, ou tout ce qu'on voit du dehors. */
+export const zonesIn = (v: View): Zone[] => (v.inside ? ['interieur'] : OUTSIDE)
+/** Ces zones ont été cherchées comme si la photo était prise de l'autre côté du mur : il faut les chercher de nouveau. */
+export const isMisread = (v: View, layer?: Layer) => !!layer?.file && !!layer.pans?.length && !layer.pans.some((x) => zonesIn(v).includes(x.zone))
 
 export const sameTint = (a?: Tint, b?: Tint) => a?.to === b?.to && a?.from === b?.from
 

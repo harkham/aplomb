@@ -35,9 +35,9 @@
   </picture>
 </p>
 
-Aplomb part de vos propres photos de la maison. Il repère les murs, la toiture, les portes et le sol, puis y pose les
-matériaux que vous choisissez. On combine, on compare, on corrige, et on montre le résultat à la famille, à un artisan ou à
-la mairie.
+Aplomb part de vos propres photos de la maison, dehors et dedans. Il repère les murs, la toiture, les portes et le sol,
+puis y pose les matériaux que vous choisissez. On combine, on compare, on corrige, et on montre le résultat à la
+famille, à un artisan ou à la mairie.
 
 Les images sont faites par [Codex](https://developers.openai.com/codex/cli) avec votre abonnement ChatGPT : aucune clé API
 n'est nécessaire. Tout le reste tourne sur votre ordinateur, dans un seul programme Node, sans base de données.
@@ -46,7 +46,7 @@ n'est nécessaire. Tout le reste tourne sur votre ordinateur, dans un seul progr
 
 ### Changer une partie, garder le reste de la photo
 
-Choisissez un mur, le toit, les volets ou le sol, puis l'une des 32 finitions du catalogue, ou la photo d'un produit vu en
+Choisissez un mur, le toit, les volets ou le sol, puis l'une des 41 finitions du catalogue, ou la photo d'un produit vu en
 magasin. Seule cette partie change : partout ailleurs, votre photo reste telle quelle. Une fois créée, une finition se
 combine avec les autres instantanément. Le nuancier repeint un mur ou des volets tout de suite, sans toucher à votre quota
 ChatGPT.
@@ -55,6 +55,13 @@ Aplomb distingue chaque mur et chaque toit. Chaque bâtiment peut avoir sa propr
 acier sur la grange. Touchez ceux à laisser tels quels : les autres photos du même côté suivent.
 
 Ce que vous avez fait sur une photo se reprend sur une autre photo du même côté de la maison, prise d'un autre angle.
+
+### Peindre et tapisser une pièce
+
+Faites un dossier pour une pièce, et Aplomb repère ses murs derrière les meubles, les cadres et les rideaux. Peignez-les de
+n'importe quelle couleur tout de suite, sans toucher à votre quota, ou essayez un papier peint, un lambris, une chaux ou un
+carrelage : du catalogue, ou d'après la photo d'un rouleau vu en magasin. Un mur peut être bleu et les autres tapissés de
+fleurs. Le fond d'un papier peint change aussi de couleur, et ses motifs restent.
 
 ### Comparer des projets complets, avec leur budget
 
@@ -115,7 +122,7 @@ npm start
 ```
 
 1. Ouvrez http://localhost:4173 et créez un projet.
-2. Dans **Photos**, faites un dossier par côté de la maison et déposez-y vos photos.
+2. Dans **Photos**, faites un dossier par côté de la maison, ou par pièce, et déposez-y vos photos.
 3. Dans **Modifier**, ouvrez une photo et choisissez **Détecter les zones**.
 4. Choisissez une partie de la maison, puis un matériau. L'image est prête en une minute environ.
 

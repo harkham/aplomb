@@ -191,12 +191,16 @@ export async function buildPdf(p: Project, sheets: Sheet[], figures: boolean, wh
       y = write(page, label, M, y, col, { f: bold, size: 11, color: BLUE })
       y = write(page, text.trim(), M, y - 1, col, { size: 11 }) - 13
     }
-    block('Ce qui est remplacé', p.brief.replace)
-    block('Ce qui est conservé', p.brief.keep)
+    const rooms = sheets.filter((s) => s.view.inside).length
+    // Ces consignes parlent des façades.
+    if (rooms < sheets.length) {
+      block('Ce qui est remplacé', p.brief.replace)
+      block('Ce qui est conservé', p.brief.keep)
+    }
     // Une seule version par façade : c'est un projet entier, dont le total a un sens.
     if (figures && (whole || (sheets.length > 1 && new Set(sheets.map((s) => s.view.id)).size === sheets.length))) {
       const sum = budgetOf(whole?.costs ?? sheets.flatMap((s) => s.items))
-      if (sum) block('Budget indicatif, toutes façades', `${sum} ${ESTIMATE}`)
+      if (sum) block(`Budget indicatif, ${!rooms ? 'toutes façades' : rooms < sheets.length ? 'façades et pièces' : 'toutes pièces'}`, `${sum} ${ESTIMATE}`)
     }
     const materials = [...new Map(sheets.flatMap((s) => s.items).map((x) => [x.id, x])).values()]
     for (const m of materials) {
@@ -273,11 +277,13 @@ export async function buildPdf(p: Project, sheets: Sheet[], figures: boolean, wh
     const sum = figures ? budgetOf(items) : ''
     if (sum) block('Budget indicatif', `${sum} ${ESTIMATE}`)
     else if (figures && items.some((x) => x.area)) block('À noter', ESTIMATE)
-    block('Consignes pour ce côté de la maison', view.instructions)
+    block(view.inside ? 'Consignes pour cette pièce' : 'Consignes pour ce côté de la maison', view.instructions)
     block('Corrections demandées', items.flatMap((x) => x.correction ?? []).join('\n'))
-    block('Ce qui est remplacé', p.brief.replace)
-    block('Ce qui est conservé', p.brief.keep)
-    titleBlock(page, [['Projet', p.name, 2], ['Façade', view.name, 2], ['Version', sheet.name, 2]], i + 2)
+    if (!view.inside) {
+      block('Ce qui est remplacé', p.brief.replace)
+      block('Ce qui est conservé', p.brief.keep)
+    }
+    titleBlock(page, [['Projet', p.name, 2], [view.inside ? 'Pièce' : 'Façade', view.name, 2], ['Version', sheet.name, 2]], i + 2)
   }
   return pdf.save()
 }

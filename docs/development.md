@@ -36,7 +36,8 @@ a script of your own and `APLOMB_DATA` at a copy of your data.
 
 1. **Zones.** Codex paints the photo in flat colors: one per wall face and per roof, then joinery and ground. The result
    becomes a mask made of parts, that you can leave as they are, split or draw. A mask corrected by hand guides the detection
-   on the other photos of the folder.
+   on the other photos of the folder. In a room (`inside` on the folder), only the walls are painted, and they all belong to
+   the zone `interieur`.
 2. **Material.** Codex redraws the photo with one material on one zone, over every part that may change: placing it on another
    building of the same photo needs no new image.
 3. **Assembly.** Through the mask, the server puts only that zone back on the real photo. Outside the zones that change, the
@@ -71,7 +72,7 @@ anything on the machine.
 | `shared/filing.ts` | which documents are required, what they still lack, and which sides changed since they were declared |
 | `shared/wall.ts`, `shared/plan.ts` | the wall around an element, and the geometry of a wall in a photo |
 | `shared/spot.ts` | what a gesture on the photo means: a loop surrounds, a line follows |
-| `shared/tint.ts`, `shared/paints.ts` | repainting a photo, and the colors offered |
+| `shared/tint.ts`, `shared/paints.ts` | repainting a photo, and the colors offered. Paint covers an indoor wall entirely, but leaves the pattern of a wallpaper laid on it |
 | `shared/same.ts` | what changed on a photo, and what is left to repeat on another |
 | `shared/variants.ts` | whole-house projects |
 | `shared/catalog.ts` | the catalog; its samples are in `web/public/catalogue/` |

@@ -40,6 +40,25 @@ test('with more roofs than colours, the one that changes keeps its colour in the
   assert.equal(off.length, 4, 'the roofs left as they are share what remains')
 })
 
+test('in a room, only the walls count: one part per face, whole behind a sofa', async () => {
+  const walls = [shape('0,50 500,50 500,550 0,550', '#f00'), shape('500,50 900,50 900,550 500,550', '#f0f')]
+  // A sofa hides the foot of the first wall from side to side, and a door goes up to its ceiling. The floor is not black, as it should be.
+  const rest = [shape('200,50 330,50 330,600 200,600', '#000'), shape('0,560 900,560 900,600 0,600', '#ff0')]
+  const pans = await pansFromSegments(await map(...walls, ...rest), { width, height }, { room: true })
+  const at = (x: number, y: number) => pans.ids[y * width + x]
+  assert.deepEqual([at(100, 300), at(700, 300)].map((id) => pans.zones[id]), [zoneCode('interieur'), zoneCode('interieur')])
+  assert.equal(at(100, 300), at(420, 300), 'one wall on both sides of the door')
+  assert.notEqual(at(100, 300), at(700, 300))
+  assert.ok(!at(265, 300) && !at(450, 590), 'neither the door nor the floor')
+
+  pans.off[at(700, 300)] = 1
+  fs.mkdirSync(path.dirname(filePath('room', 'x')), { recursive: true })
+  const layer: Layer = { id: 'zones', pictureId: 'photo', status: 'done', ...(await writeLayer('room', pans)) }
+  const model = await segmentsOf('room', layer, { id: 'photo', width, height } as Picture, true)
+  const again = await pansFromSegments(model.image, { width, height }, { ...model, room: true })
+  assert.deepEqual([100, 700].map((x) => again.off[again.ids[300 * width + x]]), [0, 1], 'the wall left as it is stays so on the next photo')
+})
+
 test('zones saved before each building had its number get one, in a new file', async () => {
   // As the first versions saved them: a shade of grey per kind of zone.
   const grey = (zone: 'toit' | 'mur') => { const v = zoneCode(zone) * CODE_STEP; return `rgb(${v},${v},${v})` }

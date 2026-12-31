@@ -1,7 +1,7 @@
 import { picksIn } from './looks.ts'
 import { amountOf, costOf, elementCost, type Price } from './prices.ts'
 import {
-  isBusy, isDated, layerOf, partName, rootOf, sidesOf, ZONES,
+  isBusy, isDated, layerOf, OUTSIDE, partName, rootOf, sidesOf,
   type Look, type Part, type Picture, type Project, type Variant, type View, type Zone,
 } from './types.ts'
 
@@ -27,7 +27,7 @@ export function facesOf(p: Project, variant: Variant): Face[] {
   return sidesOf(p).map(({ view, root, base, work }): Face => {
     const layer = layerOf(view, base)
     const face: Face = { view, root, base, look: { picks: {}, tints: {} }, missing: [], running: 0, costs: [], unmeasured: false }
-    for (const zone of ZONES) {
+    for (const zone of OUTSIDE) {
       const material = p.materials.find((m) => m.id === variant.materials[zone])
       const tint = variant.tints[zone]
       // Cette façade ne montre pas cette partie de la maison.
@@ -53,7 +53,7 @@ export function facesOf(p: Project, variant: Variant): Face[] {
 
 /** Le premier projet part de ce qui est déjà posé : sur chaque partie, le matériau le plus présent. */
 export function guessMaterials(p: Project): Variant['materials'] {
-  return Object.fromEntries(ZONES.flatMap((zone) => {
+  return Object.fromEntries(OUTSIDE.flatMap((zone) => {
     const ids = p.views.flatMap((v) => Object.values(v.works)).flatMap(picksIn).flatMap((id) => p.renders.find((r) => r.id === id && r.zone === zone)?.materialId ?? [])
     const best = [...new Set(ids)].sort((a, b) => ids.filter((x) => x === b).length - ids.filter((x) => x === a).length)[0]
     return best ? [[zone, best]] : []

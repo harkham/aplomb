@@ -6,7 +6,7 @@ import { finishOf, put, swapPick } from '../shared/looks.ts'
 import { isClean, type Box, type Quad } from '../shared/plan.ts'
 import { changesOf, mostSeen, sameElement, sameRender } from '../shared/same.ts'
 import {
-  angleOf, anglesOf, isBusy, isDated, layerOf, pansOf, retouchName, rootOf, todayOf, ZONE_INFO, ZONES,
+  angleOf, anglesOf, isBusy, isDated, isMisread, layerOf, pansOf, retouchName, rootOf, todayOf, ZONE_INFO, ZONES,
   type Angle, type Assembly, type Copy, type Layer, type Look, type Material, type Part, type Picture, type Placement, type Project, type Render, type Retouch, type Status, type View, type Zone,
 } from '../shared/types.ts'
 import { askCodex, NoAnswer } from './codex.ts'
@@ -149,7 +149,7 @@ export async function showVersion(p: Project, view: View, root: string, pictureI
  */
 function checkedNear({ view, root }: Angle, p: Project): Angle | undefined {
   const age = (a: Angle) => layerOf(a.view, a.base)?.checked ?? 0
-  return anglesOf(p, view).filter((a) => a.root !== root && age(a) && layerOf(a.view, a.base)?.file).sort((a, b) => age(b) - age(a))[0]
+  return anglesOf(p, view).filter((a) => a.root !== root && age(a) && layerOf(a.view, a.base)?.file && !isMisread(view, layerOf(a.view, a.base))).sort((a, b) => age(b) - age(a))[0]
 }
 
 /** Repère les zones d'une photo, en suivant les choix faits à la main sur une autre du même dossier. */
@@ -163,13 +163,13 @@ export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'ba
     inTemp(async (dir) => {
       const images = [await shrinkFor(filePath(p.id, base.file), path.join(dir, 'photo.jpg'), PHOTO_SIDE)]
       const layer = like && layerOf(like.view, like.base)
-      const model = layer?.file ? await segmentsOf(p.id, layer, like!.base) : undefined
+      const model = layer?.file ? await segmentsOf(p.id, layer, like!.base, view.inside) : undefined
       if (model) {
         images.push(await shrinkFor(filePath(p.id, like!.base.file), path.join(dir, 'autre-angle.jpg'), PHOTO_SIDE))
         images.push(await shrinkFor(model.image, path.join(dir, 'autre-angle-zones.png'), PHOTO_SIDE))
       }
-      const { image, text } = await askCodex({ prompt: model ? segmentLikePrompt(model.base) : segmentPrompt, images, schema: ASSEMBLE_SCHEMA, signal, onStart })
-      const next = await writeLayer(p.id, await pansFromSegments(needImage(image, text), base, model))
+      const { image, text } = await askCodex({ prompt: model ? segmentLikePrompt(model.base, view.inside) : segmentPrompt(view.inside), images, schema: ASSEMBLE_SCHEMA, signal, onStart })
+      const next = await writeLayer(p.id, await pansFromSegments(needImage(image, text), base, { ...model, room: view.inside }))
       if (signal.aborted) return dropFile(p, next.file)
       await replaceLayer(p, target, { ...next, checked: undefined })
     }),
@@ -220,9 +220,9 @@ async function closeUps(area: string, sources: string[]) {
 }
 
 /** Ce que la demande désigne. Une photo de façade montre plusieurs volets : sans cela, l'IA retouche parfois le voisin. */
-async function findTarget(photo: string, request: string, signal: AbortSignal, onStart: () => void): Promise<{ what?: string; boxes: Box[] }> {
+async function findTarget(photo: string, request: string, inside: boolean | undefined, signal: AbortSignal, onStart: () => void): Promise<{ what?: string; boxes: Box[] }> {
   try {
-    const { text } = await askCodex({ prompt: locatePrompt(request), images: [photo], schema: LOCATE_SCHEMA, look: true, signal, onStart })
+    const { text } = await askCodex({ prompt: locatePrompt(request, inside), images: [photo], schema: LOCATE_SCHEMA, look: true, signal, onStart })
     const { choix, partout, cadres } = JSON.parse(text) as { choix: string; partout: boolean; cadres: Record<'gauche' | 'haut' | 'droite' | 'bas', number>[] }
     if (partout) return { boxes: [] }
     const share = (n: number) => Math.min(1000, Math.max(0, n)) / 1000
@@ -248,7 +248,7 @@ export function runRetouch(p: Project, view: View, r: Retouch): Promise<void> {
       let area = r.area && filePath(p.id, r.area)
       let what: string | undefined
       if (!area && !element) {
-        const found = await findTarget(await shrinkFor(source, path.join(dir, 'entiere.jpg'), LOOK_SIDE), r.text, signal, onStart)
+        const found = await findTarget(await shrinkFor(source, path.join(dir, 'entiere.jpg'), LOOK_SIDE), r.text, view.inside, signal, onStart)
         if (found.boxes.length) {
           what = found.what
           r.target = found.boxes
@@ -260,7 +260,7 @@ export function runRetouch(p: Project, view: View, r: Retouch): Promise<void> {
       const photo = await shrinkFor(near?.cuts[0] ?? source, path.join(dir, 'photo.jpg'), PHOTO_SIDE)
       const { prompt, images } = element
         ? await elementRequest(p, view, r, element, photo, dir)
-        : { prompt: retouchPrompt(r.text, !!area, what), images: [photo, ...(near ? [await shrinkFor(near.cuts[1], path.join(dir, 'masque.png'), PHOTO_SIDE)] : [])] }
+        : { prompt: retouchPrompt(r.text, !!area, what, view.inside), images: [photo, ...(near ? [await shrinkFor(near.cuts[1], path.join(dir, 'masque.png'), PHOTO_SIDE)] : [])] }
       const { image, text } = await askCodex({ prompt, images, schema: RETOUCH_SCHEMA, signal, onStart })
       const raw = needImage(image, text)
       if (near && (await isUntouched(near.cuts[0], raw, near.cuts[1]))) throw new Error(UNTOUCHED)
@@ -422,7 +422,8 @@ export function copyChanges(p: Project, from: string, to: string) {
 
     // On repart de la photo sans élément ajouté : seuls ceux de l'autre photo doivent s'y trouver à la fin.
     const base = todayOf(here().base)
-    if (!layerOf(here().view, base)?.file) await detectLayer(p, { view: here().view, base }, source)
+    const known = layerOf(here().view, base)
+    if (!known?.file || isMisread(here().view, known)) await detectLayer(p, { view: here().view, base }, source)
     const layer = layerOf(here().view, base)
     if (!layer?.file) throw new Error(layer?.error ?? "Les zones de cette photo n'ont pas pu être repérées.")
 
@@ -527,7 +528,7 @@ async function matchPans(p: Project, source: Angle, target: { layer: Layer; base
     const here = await shoot(target, 'photo.jpg', 1)
     const other = await shoot(there, 'autre-angle.jpg', 10 * Math.ceil(here.marks.length / 10) + 1)
     const numbers = (marks: typeof here.marks, zone: Zone) => marks.filter((m) => m.zone === zone).map((m) => m.n)
-    const prompt = matchPrompt(zones.map((zone) => ({ what: ZONE_INFO[zone].name, here: numbers(here.marks, zone), there: numbers(other.marks, zone) })))
+    const prompt = matchPrompt(zones.map((zone) => ({ what: ZONE_INFO[zone].name, here: numbers(here.marks, zone), there: numbers(other.marks, zone) })), source.view.inside)
     const { text } = await askCodex({ prompt, images: [here.file, other.file], schema: MATCH_SCHEMA, look: true, signal, onStart })
     const { paires } = JSON.parse(text) as { paires: { photo1: number; photo2: number }[] }
     return new Map(paires.flatMap(({ photo1, photo2 }): [number, number][] => {

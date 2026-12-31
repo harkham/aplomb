@@ -1,4 +1,4 @@
-import { areaOf, roundArea, type Layer, type Material, type Part, type Picture, type Placement, type Project, type Surface } from './types.ts'
+import { areaOf, isPainted, roundArea, surfaceOf, type Layer, type Material, type Part, type Picture, type Placement, type Project, type Surface } from './types.ts'
 
 /** Un prix, ou une fourchette : `low` et `high` sont égaux quand le prix est connu. */
 export interface Price {
@@ -28,6 +28,14 @@ const USUAL: Record<Surface, [RegExp, [low: number, high: number] | null][]> = {
   ],
   menuiserie: [[/peinture/i, [17, 40]]],
   sol: [],
+  interieur: [
+    [/papier[ -]peint|tapisserie|toile de jouy/i, [15, 55]],
+    [/lambris|boiserie/i, [25, 50]],
+    [/carrelage|carreaux|fa[ïi]ence|zellige/i, [40, 150]],
+    // Avant la chaux : il existe des peintures à la chaux, au prix d'une peinture.
+    [/peinture/i, [20, 50]],
+    [/chaux/i, [40, 80]],
+  ],
   element: [
     [/garage/i, [900, 4500]],
     [/fen[êe]tre de toit|velux/i, [600, 2500]],
@@ -59,7 +67,7 @@ export function amountOf(layer: Layer | undefined, base: Picture, { zone, name, 
 }
 
 export function costOf(m2: number | null, part: Pick<Part, 'zone' | 'name' | 'material'>): Price | null {
-  const price = part.material ? priceOf(part.material) : part.zone === 'menuiserie' ? usualPrice({ surface: 'menuiserie', name: part.name }) : null
+  const price = part.material ? priceOf(part.material) : isPainted(part.zone) ? usualPrice({ surface: surfaceOf(part.zone), name: part.name }) : null
   return m2 && price ? { low: round(roundArea(m2) * price.low), high: round(roundArea(m2) * price.high) } : null
 }
 

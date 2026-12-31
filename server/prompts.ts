@@ -11,7 +11,18 @@ const labelSchema = (description: string) => ({
 
 export const ASSEMBLE_SCHEMA = labelSchema("Toujours 'ok'.")
 
-export const assemblePrompt = (count: number, view: View) => `Call the image_gen tool exactly once, as an edit of the ${count} attached photos. Then answer with the JSON {"libelle":"ok"}.
+/** Le même travail dans une pièce : rien n'y est « façade », et ce qu'il ne faut pas toucher n'est pas la même chose. */
+const assembleRoomPrompt = (count: number, view: View) => `Call the image_gen tool exactly once, as an edit of the ${count} attached photos. Then answer with the JSON {"libelle":"ok"}.
+
+The attached images are photos of the same room (${quote(view.name)}), ordered from left to right.
+Task: reconstruct ONE single continuous photograph of these walls, as if the photographer had used a wider lens from the same spot.
+- Align the overlaps: an element visible in several photos must appear only once.
+- Reproduce every door, window, socket, moulding, radiator, piece of furniture and object exactly where it is, with the right count and proportions. Do not add, remove, restyle or tidy anything.
+- If one photo cannot be aligned with the others, use it only to check details. Do the best possible with the rest.
+- Even out exposure. No visible seam, no text, no border.
+Choose the landscape format that fits the room.`
+
+export const assemblePrompt = (count: number, view: View) => view.inside ? assembleRoomPrompt(count, view) : `Call the image_gen tool exactly once, as an edit of the ${count} attached photos. Then answer with the JSON {"libelle":"ok"}.
 
 The attached images are photos of the same building facade (${quote(view.name)}), ordered from left to right.
 Task: reconstruct ONE single continuous photograph of the whole facade, as if the photographer had stepped back with a wider lens.
@@ -32,35 +43,48 @@ Plants and objects in front of a wall are black: cut them out of the wall precis
 
 const SEGMENT_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, the colour of the roofs changes exactly where one roof ends against another, each window and door has a black band around it where the dressed stone surround is, and every chimney is black.'
 
-export const segmentPrompt = `Call the image_gen tool exactly once, as an edit of the attached photo. Then answer with the JSON {"libelle":"ok"}.
+/** Dans une pièce, seuls les murs changent. Leurs couleurs sont les cinq premières de `PALETTE`, comme dehors. */
+const ROOM_COLORS = `Paint every pixel with one of these flat colours, no texture, no shading, no gradient, no outline, no text:
+- walls of the room: ONE COLOUR PER WALL FACE. A wall face is one flat wall. Two walls that meet at a corner, a chimney breast and the wall behind it, or the side of a recess are different faces and never share a colour. Going from left to right in the photo, the first face is pure red #FF0000, the second is pure magenta #FF00FF, the third is orange #FF8000, the fourth is pink #FF80C0, the fifth is light lilac #C8A0FF. If there are more faces, start again with red. The whole face keeps its single colour, above, below and between the doors, windows, pictures and furniture, up to the ceiling and down to the skirting board. A sloping wall under the roof is a wall if it has the same finish as the walls;
+- pure black #000000: everything else: ceiling, beams, floor, skirting boards, cornices and mouldings, doors and windows with their frames, curtains and blinds, radiators, pipes, sockets and switches, lamps, pictures and posters, mirrors, shelves, furniture, kitchen units, appliances, plants, people, animals, objects, and what is seen through a window or an open door.
+Furniture, plants and objects in front of a wall are black: cut them out of the wall precisely, and paint the small pieces of wall seen between them.`
+
+const ROOM_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, the ceiling and the floor are entirely black, and every door, window, picture and piece of furniture is black.'
+
+const coloursOf = (inside?: boolean) => (inside ? [ROOM_COLORS, ROOM_CHECK] : [SEGMENT_COLORS, SEGMENT_CHECK])
+
+export const segmentPrompt = (inside?: boolean) => `Call the image_gen tool exactly once, as an edit of the attached photo. Then answer with the JSON {"libelle":"ok"}.
 
 Pass everything below to image_gen word for word, without summarising: every colour rule matters.
 
 Turn the attached photo into a segmentation map of the same scene, exactly aligned with it: same framing, same aspect ratio, every outline at the same pixel position.
-${SEGMENT_COLORS}
-${SEGMENT_CHECK}`
+${coloursOf(inside).join('\n')}`
 
 /**
  * Le même repérage, en suivant les choix déjà faits sur une photo prise d'un autre angle. Chaque mur y garde sa couleur :
  * c'est elle qui dira, au retour, lesquels ont été laissés tels quels.
  */
-export const segmentLikePrompt = (base: boolean) => `Call the image_gen tool exactly once, as an edit of image 1, and give it the three images. Then answer with the JSON {"libelle":"ok"}.
+export const segmentLikePrompt = (base: boolean, inside?: boolean) => `Call the image_gen tool exactly once, as an edit of image 1, and give it the three images. Then answer with the JSON {"libelle":"ok"}.
 
 Pass everything below to image_gen word for word, without summarising: every colour rule matters.
 
 Image 1: the photo to turn into a segmentation map.
-Image 2: another photo of the same property, taken from another angle.
+Image 2: another photo of the same ${inside ? 'room' : 'property'}, taken from another angle.
 Image 3: the segmentation map of image 2, already checked and corrected by the owner. Same framing as image 2.
 
 Turn image 1 into a segmentation map of its own scene, exactly aligned with image 1: same framing, same aspect ratio, every outline at the same pixel position as in image 1. Images 2 and 3 only tell which surfaces are concerned: never copy their framing or their outlines.
-${SEGMENT_COLORS}${base ? '\n- pure white #FFFFFF: only the lower band of the walls that is white in image 3, up to the same height on the same walls.' : ''}
+${coloursOf(inside)[0]}${base ? '\n- pure white #FFFFFF: only the lower band of the walls that is white in image 3, up to the same height on the same walls.' : ''}
 
-Image 3 wins over these rules, and over the left to right order. First recognise in image 1 each building, wall and roof of image 2, by its openings, its materials and its place. Then:
+Image 3 wins over these rules, and over the left to right order. ${inside
+  ? `First recognise in image 1 each wall of image 2, by its door, its windows, its furniture and its place. Seen from the other end of the room, left and right are swapped. Then:
+- a wall face that has a colour in image 3 gets exactly that same colour in image 1, wherever it stands in image 1;
+- a wall face that image 2 does not show gets one of the wall colours that image 3 does not use;`
+  : `First recognise in image 1 each building, wall and roof of image 2, by its openings, its materials and its place. Then:
 - a wall face or a roof that has a colour in image 3 gets exactly that same colour in image 1, wherever it stands in image 1;
 - a wall face or a roof that image 2 does not show gets one of the wall or roof colours that image 3 does not use;
-- two roofs or two walls that share a colour in image 3 keep it, even if they are at different heights;
+- two roofs or two walls that share a colour in image 3 keep it, even if they are at different heights;`}
 - a surface that is black in image 3 was left out by the owner: the same one is entirely black in image 1 too.
-${SEGMENT_CHECK}`
+${coloursOf(inside)[1]}`
 
 export const VARIANTS: Record<number, { title: string; prompt: string }> = {
   1: {
@@ -85,7 +109,7 @@ export const RENDER_SCHEMA = {
   required: ['libelle', 'materiau'],
   properties: {
     ...label.properties,
-    materiau: { type: 'string', description: "En français, 2 à 6 mots : le matériau que montrent les photos d'exemple, puis sa couleur, tels que tu les vois. Ex. : « Ardoise naturelle, gris bleuté »" },
+    materiau: { type: 'string', description: "En français, 2 à 6 mots : le matériau que montrent les photos d'exemple, puis sa couleur, tels que tu les vois. Ex. : « Ardoise naturelle, gris bleuté », « Papier peint à fleurs, rose et vert »" },
   },
 }
 
@@ -142,48 +166,66 @@ const TRADE: Record<Zone, { what: string; ignore: string; area: string; rules: s
       'Objects, plants and vehicles standing on the ground stay in place, with their shadows.',
     ],
   },
+  interieur: {
+    what: 'interior wall finish',
+    ignore: 'ceiling, floor, furniture, light and shape of the room',
+    area: 'every wall of the room visible in image 1. The room name is only a label, it does not limit the area. The ceiling is not treated.',
+    rules: [
+      'Only the walls receive the finish. Ceiling, floor, skirting boards, cornices, mouldings, doors, windows and their frames, radiators, sockets and switches stay as they are.',
+      'The new finish covers the old one entirely: no old colour, pattern, joint, crack or stain shows through.',
+      'Paint is one even colour. Its only variations are the light and the shadows already falling on the wall in image 1. Never invent brush marks, clouds or texture.',
+      'Wallpaper has a realistic scale: a roll is about 53 cm wide and an ordinary door is about 2.04 m high. Unless told otherwise, the motifs keep the size, spacing and proportions of the reference. They repeat regularly, stay upright, follow the perspective of each wall, turn the corners without a break, and are cut cleanly by doors, windows, ceiling and skirting board.',
+      'Boards, panels and tiles have a realistic scale too: compare with the doors and the sockets. Their lines stay plumb and level on the wall, and follow its perspective.',
+      'Furniture, pictures, lamps, plants and objects stay in front of the wall, exactly where they are, with their shadows on the new finish.',
+    ],
+  },
 }
 
 /** Consignes saisies par l'utilisateur : de la plus générale à la plus précise. */
-function wishes(p: Project, view: View, m: Material, samples: number): string {
+function wishes(p: Project, view: View, m: Material, samples: number, inside: boolean): string {
   const lines = [
-    p.brief.replace.trim() && `- What to replace, and where: ${quote(p.brief.replace)}`,
-    p.brief.keep.trim() && `- What must not be touched: ${quote(p.brief.keep)}`,
-    view.instructions.trim() && `- For this facade in particular: ${quote(view.instructions)}`,
+    // Les consignes générales parlent des façades : « 20 cm sans enduit en bas des murs » n'a rien à faire dans un salon.
+    !inside && p.brief.replace.trim() && `- What to replace, and where: ${quote(p.brief.replace)}`,
+    !inside && p.brief.keep.trim() && `- What must not be touched: ${quote(p.brief.keep)}`,
+    view.instructions.trim() && `- For this ${inside ? 'room' : 'facade'} in particular: ${quote(view.instructions)}`,
     m.notes.trim() && `- About this material: ${quote(m.notes)}${samples ? ' (details to add to what the reference photos show, not another material)' : ''}`,
   ].filter(Boolean)
   if (!lines.length) return 'The client gave no specific instruction: apply the defaults below.'
-  return `Client instructions, in French. Some may concern another part of the house: ignore those. The others take priority over the defaults below; when two of them conflict, the last one wins:\n${lines.join('\n')}`
+  return `Client instructions, in French.${inside ? ' They' : ' Some may concern another part of the house: ignore those. The others'} take priority over the defaults below; when two of them conflict, the last one wins:\n${lines.join('\n')}`
 }
 
-const LOCK = `Keep everything else strictly unchanged, pixel for pixel where possible: camera position, framing and aspect ratio, building shape, every surface that is not being replaced, openings, chimneys, gutters, lamps, plants, objects, animals, vehicles, sky, light direction and cast shadows. Plants and objects in front of the treated surface stay in front of it. No text, no border, no people added.`
+const ROOM_LOCK = `Keep everything else strictly unchanged, pixel for pixel where possible: camera position, framing and aspect ratio, shape of the room, ceiling, floor, every wall that is not being replaced, doors, windows and what is seen through them, curtains, radiators, sockets, lamps, pictures, mirrors, furniture, plants, objects, people, animals, light direction, brightness and cast shadows. Everything in front of the treated wall stays in front of it. No text, no border, nothing added to the room.`
+
+const HOUSE_LOCK = `Keep everything else strictly unchanged, pixel for pixel where possible: camera position, framing and aspect ratio, building shape, every surface that is not being replaced, openings, chimneys, gutters, lamps, plants, objects, animals, vehicles, sky, light direction and cast shadows. Plants and objects in front of the treated surface stay in front of it. No text, no border, no people added.`
+
+const lockOf = (zone: Zone) => (zone === 'interieur' ? ROOM_LOCK : HOUSE_LOCK)
 
 /** Quand il y a des photos, elles sont la seule source : ni le nom du matériau, ni ses mots ne doivent les contredire. */
 const samplesRole = (from: number, count: number, m: Material, zone: Zone) => {
   const { what, ignore } = TRADE[zone]
   if (!count) return `No reference photo. The new ${what} is ${quote(m.name)}: rely on this name and on the client instructions, and show the usual appearance of this product.`
   const which = count > 1 ? `Images ${from} to ${from + count - 1}: reference photos` : `Image ${from}: reference photo`
-  return `${which} of the new ${what}. ${count > 1 ? 'They are' : 'It is'} the only source for this material: reproduce the very texture you see there. It may be a sample or another building: take ONLY the material (what it is made of, colour, shape and size of the units, relief, joints, sheen, how much of the old surface stays visible) and ignore the ${ignore}.
-Before editing, look at it closely and write in the image prompt exactly what you see of this material, with its precise colour. Do not assume the usual material of this kind of house, and do not keep the colour or pattern of the old ${what}.`
+  return `${which} of the new ${what}. ${count > 1 ? 'They are' : 'It is'} the only source for this material: reproduce the very texture you see there. It may be a sample or another ${zone === 'interieur' ? 'room' : 'building'}: take ONLY the material (what it is made of, colour, shape and size of the units, relief, joints, sheen, how much of the old surface stays visible) and ignore the ${ignore}.
+Before editing, look at it closely and write in the image prompt exactly what you see of this material, with its precise colour. Do not assume the usual material of this kind of ${zone === 'interieur' ? 'room' : 'house'}, and do not keep the colour or pattern of the old ${what}.`
 }
 
 const maskRole = (n: number) => `Image ${n}: mask of image 1, same framing. White = the only area that changes. Black = must stay identical to image 1. Never draw the mask itself.`
 
 /** Une autre photo de la maison, où ce matériau est déjà posé et accepté. */
 const likeRole = (n: number, zone: Zone, corrections: string[]) => `
-Image ${n}: this same house from another angle, with the new ${TRADE[zone].what} already in place and approved by the client. It is the authority for the result. Match it exactly, as if both photos had been taken on the same day after the works: same colour, same share of old surface left visible, same size of units, same joints, same relief.
-Every part of the house that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too, side wings and returns included, even where the old surface looks different.
+Image ${n}: this same ${zone === 'interieur' ? 'room' : 'house'} from another angle, with the new ${TRADE[zone].what} already in place and approved by the client. It is the authority for the result. Match it exactly, as if both photos had been taken on the same day after the works: same colour, same share of old surface left visible, same size of units, same joints, same relief.
+${zone === 'interieur' ? `Every wall that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too. A pattern keeps the same size, compared with the doors.` : `Every part of the house that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too, side wings and returns included, even where the old surface looks different.`}
 Take nothing else from image ${n}: framing, camera position, light and shadows come from image 1.${corrections.length ? `\nCorrections the client asked for, in French, already applied in image ${n}: ${corrections.map(quote).join(' ')}` : ''}`
 
 /** `like` : le rendu à reprendre à l'identique, avec les corrections déjà demandées dessus. */
 export const renderPrompt = (p: Project, view: View, m: Material, zone: Zone, variant: number, samples: number, masked: boolean, like?: { corrections: string[] }) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the requested JSON.
 
-Image 1: photo of the building to edit (facade ${quote(view.name)}).${masked ? `\n${maskRole(2)}` : ''}
+Image 1: photo of the ${zone === 'interieur' ? `room to edit (${quote(view.name)})` : `building to edit (facade ${quote(view.name)})`}.${masked ? `\n${maskRole(2)}` : ''}
 ${samplesRole(masked ? 3 : 2, samples, m, zone)}${like ? likeRole((masked ? 3 : 2) + samples, zone, like.corrections) : ''}
 
-Task: show this building once the new ${TRADE[zone].what} is in place, as a realistic photograph an engineering office can discuss with its client.
+Task: show this ${zone === 'interieur' ? 'room' : 'building'} once the new ${TRADE[zone].what} is in place, as a realistic photograph ${zone === 'interieur' ? 'a decorator' : 'an engineering office'} can discuss with its client.
 
-${wishes(p, view, m, samples)}
+${wishes(p, view, m, samples, zone === 'interieur')}
 
 Defaults, unless the instructions above say otherwise:
 - Area: ${masked ? 'exactly the white area of the mask, all of it.' : TRADE[zone].area}
@@ -191,21 +233,21 @@ ${TRADE[zone].rules.map((r) => `- ${r}`).join('\n')}
 
 This version: ${like ? `exactly the ${TRADE[zone].what} of image ${(masked ? 3 : 2) + samples}. Where it differs from a reference photo, image ${(masked ? 3 : 2) + samples} wins.` : VARIANTS[variant].prompt}
 
-${LOCK}`
+${lockOf(zone)}`
 
 /** Quand un endroit est marqué, les images envoyées en sont des gros plans. */
 const CLOSE = ' All images of the house are the same close-up, cut out of a wider photo: keep this exact framing.'
 
 export const correctionPrompt = (view: View, m: Material, zone: Zone, correction: string, samples: number, area: boolean) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the requested JSON.
 
-Image 1: current visualisation of the facade ${quote(view.name)} with a new ${TRADE[zone].what}. This is the image to correct.
-Image 2: the original photo of the same facade, before works. Use it to restore anything that must go back to its original state.${area ? `${CLOSE}\n${maskRole(3)}` : ''}
+Image 1: current visualisation of the ${zone === 'interieur' ? 'room' : 'facade'} ${quote(view.name)} with a new ${TRADE[zone].what}. This is the image to correct.
+Image 2: the original photo of the same ${zone === 'interieur' ? 'room' : 'facade'}, before works. Use it to restore anything that must go back to its original state.${area ? `${CLOSE}\n${maskRole(3)}` : ''}
 ${samplesRole(area ? 4 : 3, samples, m, zone)}
 
 Task: apply only this correction requested by the client, in French, and change nothing else:
 ${quote(correction)}
 
-${LOCK}`
+${lockOf(zone)}`
 
 /** Avant une retouche : où est ce dont parle la phrase ? Une photo de façade montre souvent plusieurs volets ou portes. */
 export const LOCATE_SCHEMA = {
@@ -228,31 +270,31 @@ export const LOCATE_SCHEMA = {
   },
 }
 
-export const locatePrompt = (request: string) => `Tu reçois la photo d'une maison et la demande de retouche de son propriétaire :
+export const locatePrompt = (request: string, inside?: boolean) => `Tu reçois la photo ${inside ? "d'une pièce de la maison" : "d'une maison"} et la demande de retouche de son propriétaire :
 ${quote(request)}
 
 Trouve ce que cette demande désigne sur la photo. N'exécute pas la demande, n'utilise aucun outil.
 - Liste d'abord les candidats, avec leur état actuel. Seul convient ce que la demande peut vraiment changer : on n'ouvre que ce qui est fermé, on ne ferme que ce qui est ouvert.
 - Tout compte dans la phrase : la position, la comparaison avec une autre fenêtre, le mot employé. Un « volet » est souvent un volet roulant : un panneau uni, souvent blanc, qui bouche une fenêtre. La porte en bois d'un grenier n'est pas un volet s'il existe un vrai volet fermé.
-- « En haut à droite » se comprend d'abord parmi les fenêtres comparables du même étage de l'habitation, pas dans l'image entière.
-- cadres : un cadre serré autour de chaque chose à changer, avec son ombre s'il faut l'enlever, et avec la place qu'elle prendra si elle bouge (un volet battant se rabat sur le mur, à côté). S'il faut ajouter quelque chose, le cadre montre où. Plusieurs cadres si la demande vise plusieurs choses. Liste vide si elle concerne toute l'image ou si rien ne correspond.
+${inside ? '' : `- « En haut à droite » se comprend d'abord parmi les fenêtres comparables du même étage de l'habitation, pas dans l'image entière.
+`}- cadres : un cadre serré autour de chaque chose à changer, avec son ombre s'il faut l'enlever, et avec la place qu'elle prendra si elle bouge (un volet battant se rabat sur le mur, à côté). S'il faut ajouter quelque chose, le cadre montre où. Plusieurs cadres si la demande vise plusieurs choses. Liste vide si elle concerne toute l'image ou si rien ne correspond.
 Réponds uniquement avec le JSON demandé.`
 
 export const RETOUCH_SCHEMA = labelSchema("Toujours 'ok'.")
 
 /** `what` : ce que la demande désigne, trouvé juste avant sur la photo entière. */
-export const retouchPrompt = (request: string, area: boolean, what?: string) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the JSON {"libelle":"ok"}.
+export const retouchPrompt = (request: string, area: boolean, what?: string, inside?: boolean) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the JSON {"libelle":"ok"}.
 
-Image 1: photo of a house.${area ? `${CLOSE}\n${maskRole(2)}` : ''}
+Image 1: photo of ${inside ? 'a room' : 'a house'}.${area ? `${CLOSE}\n${maskRole(2)}` : ''}
 
 Task: apply only this change requested by the owner, in French, and nothing else:
 ${quote(request)}${what ? `\nWhat this request is about, already identified on the whole photo: ${quote(what)} Change this one, and leave every similar thing around it as it is.` : ''}
 
 - When something is removed, rebuild what was hidden behind it from what is visible around it: same material, same perspective, same light. Remove its shadow and reflection too.
 - When something is opened, closed or moved, keep the same model, colour and size, and make the change plain to see.
-- A shutter may be a roller shutter: a plain panel, often white, that fills the window opening. Opened, the panel is entirely gone (rolled up into its box) and the window behind it appears: frame, glass, dark room, as in the other windows of the house. A hinged shutter, once opened, lies flat against the wall beside the window.
-- The result must look like an untouched photograph taken from the same spot at the same moment.
-Keep everything else strictly unchanged, pixel for pixel: camera position, framing and aspect ratio, building, materials, colours, plants, objects, sky, light and shadows. No text, no border.`
+${inside ? '' : `- A shutter may be a roller shutter: a plain panel, often white, that fills the window opening. Opened, the panel is entirely gone (rolled up into its box) and the window behind it appears: frame, glass, dark room, as in the other windows of the house. A hinged shutter, once opened, lies flat against the wall beside the window.
+`}- The result must look like an untouched photograph taken from the same spot at the same moment.
+Keep everything else strictly unchanged, pixel for pixel: camera position, framing and aspect ratio, ${inside ? 'room, walls, furniture' : 'building'}, materials, colours, plants, objects, ${inside ? 'view through the windows' : 'sky'}, light and shadows. No text, no border.`
 
 /** Un élément à intégrer à sa place exacte. L'image 2 montre déjà cette place, avec le modèle s'il est détouré. */
 export const elementPrompt = (view: View, e: Placement, m: Material, precisions: string, pasted: boolean, samples: number) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the JSON {"libelle":"ok"}.
@@ -297,8 +339,16 @@ export const MATCH_SCHEMA = {
     },
   },
 }
+/** Les murs d'une pièce ne se reconnaissent pas comme des bâtiments : c'est ce qui est posé contre eux qui les distingue. */
+const matchRoomPrompt = (here: number[], there: number[]) => `Tu reçois deux photos de la même pièce, prises de deux endroits différents. N'utilise aucun outil.
+Sur chaque photo, des murs sont entourés en magenta et portent un numéro blanc sur un rond noir. Les numéros ne se correspondent pas d'une photo à l'autre : ${here.join(', ')} sur la photo 1 ; ${there.join(', ')} sur la photo 2.
+Pour chaque numéro de la photo 1, donne le numéro de la photo 2 qui est sur le même mur.
+- Reconnais d'abord chaque mur : sa porte, ses fenêtres, sa cheminée, les meubles et les cadres posés contre lui, et les murs qui le touchent. Attention : vu de l'autre bout de la pièce, l'ordre de gauche à droite s'inverse.
+- Plusieurs numéros de la photo 1 peuvent avoir la même réponse : un meuble peut couper un mur en deux.
+- Réponds 0 si ce mur ne se voit pas sur la photo 2, ou en cas de doute.
+Réponds uniquement avec le JSON demandé.`
 /** `what` : « Murs », « Toiture ». Aucun numéro n'est sur les deux photos : le modèle associerait les mêmes. */
-export const matchPrompt = (kinds: { what: string; here: number[]; there: number[] }[]) => `Tu reçois deux photos de la même propriété, prises de deux endroits différents. N'utilise aucun outil.
+export const matchPrompt = (kinds: { what: string; here: number[]; there: number[] }[], inside?: boolean) => inside ? matchRoomPrompt(kinds.flatMap((k) => k.here), kinds.flatMap((k) => k.there)) : `Tu reçois deux photos de la même propriété, prises de deux endroits différents. N'utilise aucun outil.
 Sur chaque photo, des parties de la maison sont entourées en magenta et portent un numéro blanc sur un rond noir. Les numéros ne se correspondent pas d'une photo à l'autre.
 ${kinds.map((k) => `- ${k.what} : numéros ${k.here.join(', ')} sur la photo 1 ; numéros ${k.there.join(', ')} sur la photo 2.`).join('\n')}
 Pour chaque numéro de la photo 1, donne le numéro de la photo 2 qui est sur le même bâtiment.

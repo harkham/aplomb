@@ -16,10 +16,10 @@ import { montage } from '../shared/montage.ts'
 import { isClean, type Point, type Quad } from '../shared/plan.ts'
 import { isColor, readTint } from '../shared/tint.ts'
 import {
-  angleOf, anglesOf, isBusy, jobsOf, layerOf, MAX_VARIANTS, pansOf, partsOf, rootOf, SURFACES, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES,
+  angleOf, anglesOf, isBusy, jobsOf, layerOf, MAX_VARIANTS, pansOf, partsOf, rootOf, SURFACES, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES, zonesIn,
   type Angle, type Filing, type Gauge, type Look, type Own, type Picks, type Picture, type Project, type Reach, type Scale, type Scene, type Spot, type Surface, type Tint, type Tints, type Variant, type View, type Zone,
 } from '../shared/types.ts'
-import { changesOf } from '../shared/same.ts'
+import { canCopy, changesOf } from '../shared/same.ts'
 import { isMaquette, type Finishes, type Maquette, type Patch } from '../shared/maquette.ts'
 import { facesOf, guessMaterials } from '../shared/variants.ts'
 import { codexInfo, models } from './codex.ts'
@@ -366,7 +366,9 @@ app.post('/api/projects/:id/photos/:pid/copy', async (c) => {
   const { parts, elements } = changesOf(p, from)
   if (!parts.length && !elements.length) throw fail(400, "Il n'y a encore aucun changement à reprendre sur cette photo.")
   const { to } = await body(c)
-  const roots = [...new Set(Array.isArray(to) ? to : [])].map((id) => angleIn(p, text(id)).root).filter((id) => id !== from.root)
+  const targets = [...new Set(Array.isArray(to) ? to : [])].map((id) => angleIn(p, text(id)))
+  if (targets.some((a) => !canCopy(from.view, a.view))) throw fail(400, "Les changements d'une pièce ne se reprennent que sur les autres photos de cette pièce.")
+  const roots = targets.map((a) => a.root).filter((id) => id !== from.root)
   if (!roots.length) throw fail(400, 'Choisissez au moins une photo.')
   for (const root of roots) copyChanges(p, from.root, root)
   return c.json(save(p))
@@ -388,7 +390,8 @@ app.post('/api/projects/:id/photos/:pid/copy/seen', (c) => {
 app.post('/api/projects/:id/views', async (c) => {
   const p = projectOf(c)
   const b = await body(c)
-  const view = newView(text(b.name, 80)?.trim() || 'Nouveau dossier')
+  const inside = b.inside === true
+  const view = { ...newView(text(b.name, 80)?.trim() || (inside ? 'Nouvelle pièce' : 'Nouveau dossier')), ...(inside && { inside }) }
   // Les photos pas encore rangées restent en dernier.
   p.views.splice(p.views.filter((v) => !v.loose).length, 0, view)
   for (const id of photoIds(p, b.photoIds)) moveAngle(p, id, angleIn(p, id).view, view)
@@ -400,6 +403,11 @@ app.patch('/api/projects/:id/views/:vid', async (c) => {
   const b = await body(c)
   v.name = text(b.name, 80)?.trim() || v.name
   v.instructions = text(b.instructions) ?? v.instructions
+  // Les photos pas encore rangées sont mélangées : c'est leur futur dossier qui dira ce qu'elles montrent.
+  if (typeof b.inside === 'boolean' && !v.loose) {
+    if (b.inside) v.inside = true
+    else delete v.inside
+  }
   return c.json(save(p))
 })
 /** Supprime le dossier, pas ses photos : elles redeviennent à ranger, avec leurs changements. */
@@ -607,6 +615,8 @@ app.post('/api/projects/:id/renders', async (c) => {
     const angle = angleIn(p, x.photoId)
     const material = pick(p.materials, x.materialId, 'Ce matériau')
     if (material.surface !== surfaceOf(x.zone)) throw fail(400, `« ${material.name} » ne se pose pas sur ${ZONE_INFO[x.zone].the}.`)
+    // Même si d'anciennes zones en parlent : le dossier a pu changer de sorte depuis.
+    if (!zonesIn(angle.view).includes(x.zone)) throw fail(400, `${angle.view.inside ? 'Dans une pièce, seuls les murs intérieurs' : 'Les murs intérieurs ne se voient que dans une pièce : seules les parties vues du dehors'} peuvent changer.`)
     const layer = layerOf(angle.view, angle.base)
     if ((layer?.file || x.zone === 'soubassement') && !layer?.shares[x.zone]) {
       throw fail(400, `Les zones de cette photo ne comprennent pas ${ZONE_INFO[x.zone].the}. Dessinez d'abord cette partie.`)
@@ -905,7 +915,7 @@ app.get('/files/:id/redressee/:sid', async (c) => {
 
 /**
  * La façade avec les rendus choisis, montée à la demande. L'adresse contient tout ce dont l'image
- * dépend (photo, calque, rendus, teintes) : elle peut donc rester en cache indéfiniment.
+ * dépend (photo, calque, rendus, teintes, pièce ou façade) : elle peut donc rester en cache indéfiniment.
  */
 app.get('/files/:id/montage/:vid', async (c) => {
   const p = projectOf(c)
@@ -926,7 +936,8 @@ app.get('/files/:id/montage/:vid', async (c) => {
       return t ? [[z, t]] : []
     })),
   }
-  const jpg = await compose(p, v, base, look, c.req.query('mini') ? 640 : c.req.query('moyen') ? 1200 : 2048)
+  // L'adresse dit si c'est une pièce : le dossier a pu changer de sorte depuis qu'elle a été écrite.
+  const jpg = await compose(p, { ...v, inside: c.req.query('piece') === '1' }, base, look, c.req.query('mini') ? 640 : c.req.query('moyen') ? 1200 : 2048)
   const name = c.req.query('nom')
   return c.body(new Uint8Array(jpg), 200, {
     'Content-Type': 'image/jpeg',

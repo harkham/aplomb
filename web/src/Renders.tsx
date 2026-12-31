@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { finishOf, isMixed, paint as painted, picksIn, put as posed, untinted } from '../../shared/looks.ts'
 import type { Point } from '../../shared/plan.ts'
 import { amountOf, costOf, costText, missingText, priceOf, totalOf } from '../../shared/prices.ts'
+import { hasOthers } from '../../shared/same.ts'
+import { isLaid } from '../../shared/tint.ts'
 import {
-  angleOf, anglesOf, isBusy, isChanged, isDated, layerOf, pansOf, partsOf, placeName, rootOf, roundArea, sizeText, surfaceOf, todayOf, whereOf, ZONE_INFO, ZONES,
+  angleOf, anglesOf, isBusy, isChanged, isDated, isMisread, layerOf, pansOf, partsOf, placeName, rootOf, roundArea, sizeText, surfaceOf, todayOf, whereOf, ZONE_INFO, zonesIn,
   type Angle, type Look, type Material, type Part, type Project, type Render, type Retouch, type Scene, type Tint, type Zone,
 } from '../../shared/types.ts'
-import { AskChange, RETOUCH } from './AskChange.tsx'
+import { AskChange, retouchIn } from './AskChange.tsx'
 import { montage, src, useCodex, useUpload, type Act } from './api.ts'
 import { Catalogue } from './Catalogue.tsx'
 import { Compare, Still } from './Compare.tsx'
@@ -30,6 +32,13 @@ type Tab = Zone | 'element'
 /** Ce qu'on fait sur la photo ouverte : un onglet pour chaque chose. */
 const TASKS = [['zones', 'Zones'], ['materiaux', 'Matériaux'], ['retoucher', 'Retoucher'], ['versions', 'Versions']] as const
 type Task = (typeof TASKS)[number][0]
+
+/** Les onglets d'une photo. Le bas de mur ne se repère pas tout seul : il n'apparaît que s'il a été dessiné. */
+function tabsOf({ view, root, base, work }: Angle): Tab[] {
+  const zones = zonesIn(view).filter((z) => z !== 'soubassement' || layerOf(view, base)?.shares.soubassement || work.picks.soubassement)
+  // Dans une pièce, on ne change que les murs. L'onglet reste pour ce qui a été ajouté quand la photo était classée ailleurs.
+  return !view.inside || view.retouches.some((r) => r.element && rootOf(r.from) === root) ? [...zones, 'element'] : zones
+}
 
 const COUNTS = [1, 2, 3]
 /** Ce que porte le pan visé, ou toute la zone. Rien si elle ne porte pas partout la même chose. */
@@ -89,7 +98,7 @@ function jobOf(p: Project, { view, root, base, work }: Angle) {
 }
 
 export function Renders({ project: p, root, act: ask }: { project: Project; root?: string; act: Act }) {
-  const [zone, setZone] = useState<Tab>('mur')
+  const [chosen, setZone] = useState<Tab>('mur')
   const [task, setTask] = useState<Task>('materiaux')
   const [mode, setMode] = useState<'slide' | 'grid'>('slide')
   const [editing, setEditing] = useState<Tool | null>(null)
@@ -118,13 +127,16 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
     return (
       <section className="empty">
         <h1>Il manque les photos</h1>
-        <p>Ajoutez-en une, et vous pourrez y changer les murs, la toiture, les volets ou le sol.</p>
+        <p>Ajoutez-en une, et vous pourrez y changer les murs, dehors ou dans une pièce, la toiture, les volets ou le sol.</p>
         <p><a className="button primary" href={`#/${p.id}/maison`}>Ajouter des photos</a></p>
       </section>
     )
   }
 
   const { view, work } = angle
+  const tabs = tabsOf(angle)
+  /** Une façade et une pièce n'ont aucune partie en commun : en passant de l'une à l'autre, on repart de la première. */
+  const zone = tabs.includes(chosen) ? chosen : tabs[0]
   const whole = root === WHOLE
   const siblings = anglesOf(p, view)
   const path = `/photos/${angle.root}`
@@ -218,14 +230,14 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
           : <Stage key={angle.root} project={p} angle={angle} zone={zone} pan={pan} look={look} live={live} act={act} spot={spot} onZones={() => open('zones')} lit={lit?.root === angle.root ? lit : undefined}
               onTouch={task === 'materiaux' ? touch : undefined}
               onColor={picking && zone !== 'element' ? (color) => { setPicking(false); setFrom(color); const { tint } = finishOf(look, zone, pan); if (tint) paint(zone, { ...tint, from: color }) } : undefined} />}
-        {(zoning || mode !== 'grid') && <Result project={p} angle={angle} look={look} live={live} act={act} onPart={(z, to) => { open('materiaux'); see(); if (to !== undefined && z !== 'element') aim(z, to); else go(z) }} onGive={all.length > 1 ? () => setGiving(true) : undefined} />}
+        {(zoning || mode !== 'grid') && <Result project={p} angle={angle} look={look} live={live} act={act} onPart={(z, to) => { open('materiaux'); see(); if (to !== undefined && z !== 'element') aim(z, to); else go(z) }} onGive={hasOthers(p, angle) ? () => setGiving(true) : undefined} />}
       </section>
 
       <aside className="panel tabbed" aria-label="Changer la photo" inert={isBusy(work.copy?.status)}>
         <div className="tasks" role="group" aria-label="Que voulez-vous faire ?">
           {TASKS.map(([t, name]) => {
             const n = t === 'versions' ? p.scenes.filter((s) => s.viewId === view.id).length : 0
-            return <button type="button" key={t} aria-pressed={t === task} onClick={() => open(t)}>{name}{n > 0 && <span className="count">{n}</span>}</button>
+            return <button type="button" key={t} aria-pressed={t === task} onClick={() => open(t)}>{t === 'materiaux' && view.inside ? 'Murs' : name}{n > 0 && <span className="count">{n}</span>}</button>
           })}
         </div>
         {/* Un autre onglet, une autre photo : on repart du haut. */}
@@ -233,7 +245,7 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
           {task === 'zones' && (mapped ? <div ref={setSlot} /> : isBusy(layer?.status)
             ? <p className="hint">Aplomb cherche les zones. Vous pourrez les vérifier ici.</p>
             : <DetectCard project={p} angle={angle} act={act} main onDraw={() => setEditing('contour')} />)}
-          {task === 'materiaux' && <Panel project={p} angle={angle} zone={zone} pan={pan} look={look} spot={spot} onZone={(z) => go(z)} onAim={(to) => zone !== 'element' && aim(zone, to)} onPick={pick} onEdit={setEditing} act={act}
+          {task === 'materiaux' && <Panel project={p} angle={angle} tabs={tabs} zone={zone} pan={pan} look={look} spot={spot} onZone={(z) => go(z)} onAim={(to) => zone !== 'element' && aim(zone, to)} onPick={pick} onEdit={setEditing} act={act}
             onZones={() => { open('zones'); toPhoto() }} onCreate={() => see()} onDraw={draw}
             nuancier={zone !== 'element' && (
               <NuancierBox project={p} angle={angle} zone={zone} pan={pan} look={look} from={from} picking={picking} onPick={(on) => { see(); setPicking(on) }} onTint={(t) => { if (!t) setFrom(undefined); paint(zone, t) }} />
@@ -277,8 +289,9 @@ function NuancierBox({ project: p, angle, zone, pan, look, from, picking, onPick
   if (!source || !layerOf(view, base)?.shares[zone]) return null
   const parts = partsOf(p, view, base, look)
   const part = partAt(parts, zone, pan)
+  const worn = (part ? [part] : pan === undefined ? parts.filter((x) => x.zone === zone) : []).filter((x) => x.render)
   return (
-    <Nuancier key={`${zone} ${pan} ${part?.material?.id}`} zone={zone} pan={pan} tint={part?.tint} from={part?.tint ? part.tint.from : from} source={source} bare={!(part ? [part] : pan === undefined ? parts.filter((x) => x.zone === zone) : []).some((x) => x.render)} picking={picking} onPick={onPick} onTint={onTint}>
+    <Nuancier key={`${zone} ${pan} ${part?.material?.id}`} zone={zone} pan={pan} tint={part?.tint} from={part?.tint ? part.tint.from : from} source={source} bare={!worn.length} laid={worn.some(isLaid)} picking={picking} onPick={onPick} onTint={onTint}>
       <div className="mini-view" style={{ '--ratio': base.width / base.height } as CSSProperties} aria-hidden="true">
         <img src={source.image} alt="" />
         <LiveTint source={source} parts={parts} />
@@ -356,7 +369,7 @@ function Stage({ project: p, angle, zone, pan, look, live, act, spot, lit, onZon
   const step: { label: string; startedAt?: number; expected?: number } = copying ? copyStep(p, angle)
     : waiting ? { startedAt: waiting.startedAt, label: waiting.correction ? 'Aplomb corrige le rendu' : `Aplomb refait ${ZONE_INFO[waiting.zone].the}` }
     : retouching ? { startedAt: retouching.startedAt, label: retouching.element ? `Aplomb intègre : ${retouching.element.name}` : retouching.target ? "Aplomb retouche l'endroit encadré" : 'Aplomb retouche la photo' }
-    : { startedAt: layer?.startedAt, label: 'Aplomb repère les murs, la toiture, les ouvertures et le sol' }
+    : { startedAt: layer?.startedAt, label: view.inside ? 'Aplomb repère les murs de la pièce' : 'Aplomb repère les murs, la toiture, les ouvertures et le sol' }
   const stop = copying ? `${path}/copy` : waiting ? `/renders/${waiting.id}` : retouching ? `${path}/retouches/${retouching.id}` : `${path}/layer/detect`
 
   return (
@@ -450,7 +463,7 @@ function Result({ project: p, angle, look, live, act, onPart, onGive }: {
           ? <p className="hint">{doing === 'retouche' && retouching?.target ? "Si le cadre n'est pas au bon endroit, annulez, puis entourez l'endroit sur la photo." : doing === 'reprise' ? 'Il faut deux ou trois minutes. Vous pouvez ouvrir une autre photo en attendant.' : 'Vous pouvez continuer ailleurs, le résultat apparaîtra ici.'}</p>
           : parts.length
           ? <ul>{parts.map((x, i) => <li key={i}><button type="button" className="quiet" title={`Changer ${ZONE_INFO[x.zone].the}`} onClick={() => onPart(x.zone, x.pans?.[0])}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} />{x.name}{x.where && <small>, {x.where}</small>}</button></li>)}</ul>
-          : <p className="hint">Rien n'est encore changé sur cette photo. Choisissez une partie de la maison, puis un matériau.</p>}
+          : <p className="hint">Rien n'est encore changé sur cette photo. Choisissez {view.inside ? 'une couleur ou un papier peint' : 'une partie de la maison, puis un matériau'}.</p>}
         {total && !doing && <p className="total">Budget indicatif : {costText(total)}</p>}
       </div>
       {parts.length > 0 && (
@@ -487,8 +500,8 @@ function Retouching({ project: p, angle, act, spot, onDraw }: { project: Project
           </div>
         </div>
       )}
-      <AskChange key={base.id} {...RETOUCH} size={base} spot={spot} busy={!!jobOf(p, angle).doing} onDraw={onDraw}
-        hint={partsOf(p, view, base, work).some((x) => x.render) ? 'La photo d’origine est conservée, et les matériaux posés aussi. Pour changer un matériau, passez par « Matériaux », puis « Corriger ».' : "La photo d'origine est conservée."}
+      <AskChange key={base.id} {...retouchIn(view)} size={base} spot={spot} busy={!!jobOf(p, angle).doing} onDraw={onDraw}
+        hint={partsOf(p, view, base, work).some((x) => x.render) ? `La photo d’origine est conservée, et les matériaux posés aussi. Pour changer un matériau, passez par « ${view.inside ? 'Murs' : 'Matériaux'} », puis « Corriger ».` : "La photo d'origine est conservée."}
         onSubmit={async (form) => !!(await act('POST', `${path}/retouches`, form))} />
       <QuotaLine />
     </>
@@ -538,9 +551,10 @@ function Versions({ project: p, angle, look, act, onShow }: { project: Project; 
 }
 
 /** L'onglet « Matériaux ». */
-function Panel({ project: p, angle, zone, pan, look, spot, onZone, onAim, onPick, onEdit, onZones, onCreate, onDraw, act, nuancier }: {
+function Panel({ project: p, angle, tabs, zone, pan, look, spot, onZone, onAim, onPick, onEdit, onZones, onCreate, onDraw, act, nuancier }: {
   project: Project
   angle: Angle
+  tabs: Tab[]
   zone: Tab
   pan?: number
   look: Look
@@ -559,10 +573,10 @@ function Panel({ project: p, angle, zone, pan, look, spot, onZone, onAim, onPick
   const [taking, setTaking] = useState(false)
   const { near, far } = sourcesFor(p, angle)
   const copying = isBusy(work.copy?.status)
+  /** Des zones cherchées comme si la photo était prise du dehors ne disent rien des murs d'une pièce : à refaire d'abord. */
+  const misread = isMisread(view, layerOf(view, base))
   /** La photo est encore intacte alors qu'une autre du dossier est déjà faite : c'est sûrement ce qu'on vient chercher. */
   const offer = !copying && near.length > 0 && !isChanged(p, angle)
-  // Le bas de mur ne se repère pas tout seul : il n'apparaît que s'il a été dessiné.
-  const zones = ZONES.filter((z) => z !== 'soubassement' || layerOf(view, base)?.shares.soubassement || work.picks.soubassement)
   return (
     <>
       {offer && (
@@ -572,16 +586,18 @@ function Panel({ project: p, angle, zone, pan, look, spot, onZone, onAim, onPick
         </section>
       )}
       {!copying && work.copy?.status !== 'error' && <DetectCard project={p} angle={angle} act={act} main={!offer} onDraw={() => onEdit('contour')} />}
-      <div className="zones" role="group" aria-label="Partie de la maison">
-        {[...zones, 'element' as const].map((z) => (
-          <button type="button" key={z} aria-pressed={z === zone} onClick={() => onZone(z)}>
-            <i className="swatch" style={{ background: ZONE_INFO[z].color }} />{ZONE_INFO[z].name}
-          </button>
-        ))}
-      </div>
-      {zone === 'element'
+      {tabs.length > 1 && !misread && (
+        <div className="zones" role="group" aria-label="Partie de la maison">
+          {tabs.map((z) => (
+            <button type="button" key={z} aria-pressed={z === zone} onClick={() => onZone(z)}>
+              <i className="swatch" style={{ background: ZONE_INFO[z].color }} />{ZONE_INFO[z].name}
+            </button>
+          ))}
+        </div>
+      )}
+      {!misread && (zone === 'element'
         ? <Elements project={p} angle={angle} act={act} />
-        : <Finishes key={`${zone} ${pan}`} project={p} angle={angle} zone={zone} pan={pan} look={look} spot={spot} onAim={onAim} onPick={onPick} onEdit={onEdit} onZones={onZones} onCreate={onCreate} onDraw={onDraw} act={act} nuancier={nuancier} />}
+        : <Finishes key={`${zone} ${pan}`} project={p} angle={angle} zone={zone} pan={pan} look={look} spot={spot} onAim={onAim} onPick={onPick} onEdit={onEdit} onZones={onZones} onCreate={onCreate} onDraw={onDraw} act={act} nuancier={nuancier} />)}
       {!offer && !copying && near.length + far.length > 0 && <button type="button" className="quiet" onClick={() => setTaking(true)}>Reprendre les changements d'une autre photo</button>}
       <QuotaLine />
       {taking && (
@@ -701,6 +717,7 @@ function QuotaLine() {
 /** Le bouton qui mène aux zones, selon ce qu'on est en train de changer. */
 const WHERE: Record<Zone, string> = {
   mur: 'Choisir les murs à changer', soubassement: 'Choisir les bas de mur à changer', toit: 'Choisir les toits à changer', menuiserie: 'Choisir les portes et volets à changer', sol: 'Choisir le sol à changer',
+  interieur: 'Choisir les murs à changer',
 }
 
 /** Une demande qui concerne la photo, pas le matériau. */
@@ -776,6 +793,9 @@ function Finishes({ project: p, angle, zone, pan, look, spot, onAim, onPick, onE
           : <div className="notice"><p>Aplomb n'a pas trouvé {the} sur cette photo.</p><button type="button" onClick={() => onEdit('contour')}>Dessiner cette zone</button></div>
       ) : (
         <>
+          {/* Dans une pièce, on vient d'abord pour une couleur, et elle ne coûte rien. */}
+          {view.inside && nuancier}
+          {view.inside && <h2>Papier peint et autres revêtements</h2>}
           <ul className="choices">
             <li><button type="button" className="as-is" aria-pressed={!!now && !now.pick && !now.tint} onClick={() => put(null)}><Photo projectId={p.id} pic={base} alt="" /><span>Comme aujourd'hui</span></button></li>
             {materials.map((m) => {
@@ -795,7 +815,7 @@ function Finishes({ project: p, angle, zone, pan, look, spot, onAim, onPick, onE
                       {current?.materialId === m.id && current.base.id !== base.id && !base.elements?.length && <p className="hint">Fait avant la retouche de la photo : s'il manque un morceau, créez une nouvelle proposition.</p>}
                       {fixing && fixing === current?.id ? (
                         <AskChange
-                          label="Que faut-il corriger ?" placeholder="Ex. : les joints sont trop jaunes, et les pierres trop petites"
+                          label="Que faut-il corriger ?" placeholder={view.inside ? "Ex. : les fleurs sont trop grandes, et il reste l'ancien papier au-dessus de la porte" : 'Ex. : les joints sont trop jaunes, et les pierres trop petites'}
                           where="Conseillé pour un petit détail : Aplomb le regarde de près." hint="La proposition actuelle est conservée." submit="Créer la version corrigée"
                           size={base} spot={spot} busy={!!jobOf(p, angle).doing} onDraw={onDraw}
                           onSubmit={async (form) => {
@@ -808,7 +828,7 @@ function Finishes({ project: p, angle, zone, pan, look, spot, onAim, onPick, onE
                       ) : (<>
                         <AutoText
                           key={view.id} label="Précisions, pour toutes les photos du dossier" value={view.instructions} rows={2}
-                          placeholder="Ex. : garder les pierres d'angle"
+                          placeholder={view.inside ? 'Ex. : le papier peint commence au-dessus du lambris' : "Ex. : garder les pierres d'angle"}
                           hint={PHOTO_CHANGE.test(view.instructions) ? 'Pour enlever, ouvrir ou fermer quelque chose, utilisez plutôt l’onglet « Retoucher » : ces précisions ne servent qu’au matériau.' : undefined}
                           onSave={(instructions) => act('PATCH', `/views/${view.id}`, { instructions })}
                         />
@@ -826,10 +846,10 @@ function Finishes({ project: p, angle, zone, pan, look, spot, onAim, onPick, onE
               )
             })}
           </ul>
-          <button type="button" onClick={() => setAdding(true)}>Ajouter un matériau</button>
+          <button type="button" onClick={() => setAdding(true)}>{view.inside ? 'Ajouter un papier peint, un lambris…' : 'Ajouter un matériau'}</button>
         </>
       )}
-      {!absent && nuancier}
+      {!absent && !view.inside && nuancier}
 
       {adding && <Catalogue project={p} surface={surfaceOf(zone)} act={act} onAdded={(m) => setOpenId(m.id)} onClose={() => setAdding(false)} />}
     </>

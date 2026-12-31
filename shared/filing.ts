@@ -17,9 +17,9 @@ export interface Piece {
   note: string
 }
 
-/** Les façades du dossier, chacune avec la version retenue qu'on y montre : la dernière, sauf autre choix. */
+/** Les façades du dossier (la mairie ne regarde pas l'intérieur), chacune avec la version retenue qu'on y montre : la dernière, sauf autre choix. */
 export function filedScenes(p: Project): { view: View; scene: Scene }[] {
-  return p.views.flatMap((view) => {
+  return p.views.filter((v) => !v.inside).flatMap((view) => {
     const mine = p.scenes.filter((s) => s.viewId === view.id)
     const wanted = p.filing?.scenes[view.id]
     const scene = wanted === '' ? undefined : (mine.find((s) => s.id === wanted) ?? mine.at(-1))
@@ -72,7 +72,7 @@ export interface Outdated {
  */
 export function outdated(p: Project): Outdated[] {
   const filed = filedScenes(p)
-  return p.views.flatMap((view) => {
+  return p.views.filter((v) => !v.inside).flatMap((view) => {
     const scene = filed.find((x) => x.view === view)?.scene
     // Un projet pour toute la maison ne se voit pas sur les photos.
     if (p.filing?.scenes[view.id] === '' || scene?.variantId || (view.loose && !scene)) return []
