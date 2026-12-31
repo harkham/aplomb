@@ -9,6 +9,7 @@ import {
   type Angle, type Look, type Material, type Part, type Project, type Render, type Retouch, type Scene, type Tint, type Zone,
 } from '../../shared/types.ts'
 import { AskChange, retouchIn } from './AskChange.tsx'
+import { Assemble } from './Assemble.tsx'
 import { montage, src, useCodex, useUpload, type Act } from './api.ts'
 import { Catalogue } from './Catalogue.tsx'
 import { Compare, Still } from './Compare.tsx'
@@ -103,6 +104,9 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
   const [mode, setMode] = useState<'slide' | 'grid'>('slide')
   const [editing, setEditing] = useState<Tool | null>(null)
   const [giving, setGiving] = useState(false)
+  const [gathering, setGathering] = useState(false)
+  /** La vue d'ensemble demandée d'ici : elle s'ouvre dès qu'elle est prête, si l'on est resté dans son dossier. */
+  const gathered = useRef('')
   const { draft, setDraft, settle } = useDraft(ask)
   // Le serveur doit connaître la teinte choisie juste avant : un nouveau matériau s'appuie dessus.
   const act: Act = async (...request) => {
@@ -122,6 +126,12 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
   const angle = angleOf(p, root) ?? all.find((a) => isChanged(p, a)) ?? all[0]
   const spot = useSpot(angle?.base.id)
   useEffect(() => { setPicking(false); setFrom(undefined) }, [angle?.root])
+  useEffect(() => {
+    const found = p.views.flatMap((v) => v.assemblies.map((a) => ({ v, a }))).find((x) => x.a.id === gathered.current)
+    if (!found?.a.picture) return
+    gathered.current = ''
+    if (root !== WHOLE && angle?.view === found.v && !editing && !spot.drawing) location.hash = `#/${p.id}/rendus/${found.a.picture.id}`
+  }, [p])
 
   if (!angle) {
     return (
@@ -207,7 +217,7 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
 
   return (
     <div className={`renders${folded ? ' folded' : ''}`}>
-      <Rail project={p} here={angle} whole={whole} folded={folded} flat={flat} onFold={fold} onFlat={flatten} />
+      <Rail project={p} here={angle} whole={whole} folded={folded} flat={flat} onFold={fold} onFlat={flatten} onGather={() => setGathering(true)} />
       {!folded && <button type="button" className="veil" aria-label="Refermer les photos" onClick={() => fold(true)} />}
 
       {whole ? <WholeHouse project={p} act={act} onOpen={(f) => show(f.root, f.look)} /> : (<>
@@ -215,7 +225,9 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
         <div className="stage-head">
           <div>
             <h1 title={view.name}>{view.name}</h1>
-            {siblings.length > 1 && <p className="hint">Photo {siblings.findIndex((a) => a.root === angle.root) + 1} sur {siblings.length}</p>}
+            {view.assemblies.some((a) => a.picture?.id === angle.root)
+              ? <p className="hint">Réunie par Aplomb : un détail peut avoir bougé</p>
+              : siblings.length > 1 && <p className="hint">Photo {siblings.findIndex((a) => a.root === angle.root) + 1} sur {siblings.length}</p>}
           </div>
           <div className="segmented" role="group" aria-label="Affichage">
             {([['slide', 'Avant / après'], ['grid', 'Côte à côte']] as const).map(([m, name]) => (
@@ -256,6 +268,10 @@ export function Renders({ project: p, root, act: ask }: { project: Project; root
       </aside>
       </>)}
       {editing && <LayerEditor project={p} angle={angle} act={act} tool={editing} onClose={() => setEditing(null)} />}
+      {gathering && <Assemble project={p} view={view} onClose={() => setGathering(false)} onSubmit={async (photoIds) => {
+        const next = await act('POST', `/views/${view.id}/assemblies`, { photoIds })
+        gathered.current = next?.views.find((v) => v.id === view.id)?.assemblies.at(-1)?.id ?? ''
+      }} />}
       {giving && <GiveSame project={p} from={angle} act={act} onClose={() => setGiving(false)} />}
     </div>
   )

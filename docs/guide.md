@@ -4,7 +4,7 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 
 ## En bref
 
-1. **Photos** : créer un dossier par côté de la maison, ou par pièce, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule.
+1. **Photos** : créer un dossier par côté de la maison, ou par pièce, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule ; dans une pièce, le bouton s'appelle « Voir toute la pièce ».
 2. **Modifier** : ouvrir une photo, « Détecter les zones », toucher ce qui ne doit pas changer, choisir une partie de la maison, puis un matériau. Chaque partie se crée séparément, et toutes les combinaisons déjà créées s'assemblent ensuite instantanément, sans Codex. Chaque photo garde ses propres changements. « Retenir cette version » garde une combinaison.
 3. **Appliquer les mêmes changements** : sur une autre photo du dossier, l'appli propose de reprendre ce qui a été fait sur la première. Voir plus bas.
 4. **Matériaux et consignes** : un catalogue de 41 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
@@ -49,6 +49,8 @@ Peinture, papier peint, lambris, enduit, carrelage : tout s'essaie sur la photo 
 1. Dans « Photos », « Nouvelle pièce » crée un dossier pour elle. On peut aussi y déplacer une photo, ou dire d'un dossier déjà fait qu'il « montre une pièce ». Dans « Modifier », « C'est une photo d'intérieur » fait la même chose.
 2. « Détecter les murs » repère chaque mur, et laisse le plafond, le sol, les plinthes, les portes, les fenêtres, les rideaux, les meubles et les cadres. Un rideau tiré à plat ou un grand tableau peut être pris pour un mur : le toucher dans « Zones », puis « Laisser tel quel ».
 3. L'onglet « Matériaux » s'appelle alors « Murs ». « Où ? », ou un doigt sur la photo, choisit un seul mur ou « Partout ».
+
+**Voir toute la pièce.** Quand son dossier a au moins deux photos, « Voir toute la pièce », sous les petites photos de « Modifier », en fait une seule, plus large. Les toucher de gauche à droite : deux photos voisines doivent montrer un même morceau de la pièce. Il faut une image du quota et environ une minute. La vue s'ajoute au dossier, et ses murs se détectent et se peignent comme sur une photo. Elle est redessinée par l'IA : un petit objet ou un texte peut avoir changé.
 
 **Peindre ne coûte rien.** Une couleur se pose tout de suite, sans Codex, et cache la précédente. Les ombres et la lumière de la pièce restent : un mur dans un coin sombre reste plus sombre.
 

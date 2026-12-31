@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { anglesOf, mainAngle, type Angle, type Project } from '../../shared/types.ts'
+import { anglesOf, isBusy, mainAngle, type Angle, type Project } from '../../shared/types.ts'
+import { gatherName } from './Assemble.tsx'
 import { Mini, stateOf } from './Same.tsx'
 import { plural } from './ui.tsx'
 
@@ -33,7 +34,7 @@ export function useDrawer(photo?: string) {
  * Les dossiers, toujours tous sous les yeux, et dessous les photos de celui qui est ouvert. Ou, sans dossiers (`flat`), toutes
  * les photos à la suite. Replié, il ne reste que les photos, en tout petit.
  */
-export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat }: {
+export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat, onGather }: {
   project: Project
   here: Angle
   whole: boolean
@@ -41,6 +42,8 @@ export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat }: 
   flat: boolean
   onFold: (on: boolean) => void
   onFlat: (on: boolean) => void
+  /** Réunir les photos du dossier ouvert en une seule. */
+  onGather: () => void
 }) {
   const nav = useRef<HTMLElement>(null)
   const link = (to: string) => `#/${p.id}/rendus/${to}`
@@ -63,6 +66,9 @@ export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat }: 
     return first ? [{ view, angles, open, first }] : []
   })
   const shown = folders.filter((f) => flat || f.open).flatMap((f) => f.angles.map((angle, i) => ({ angle, name: flat ? `${f.view.name}, photo ${i + 1}` : `Photo ${i + 1}` })))
+  /** Les vues demandées, pas encore prêtes. */
+  const coming = flat || whole ? [] : here.view.assemblies.filter((a) => !a.picture)
+  const gather = !flat && !whole && here.view.photoIds.length > 1 && !here.view.assemblies.length
   const choose = (value: string) => {
     if (value !== WHOLE) onFlat(value === ALL)
     location.hash = link(value === ALL ? here.root : folders.find((f) => f.view.id === value)?.first.root ?? WHOLE)
@@ -112,6 +118,9 @@ export function Rail({ project: p, here, whole, folded, flat, onFold, onFlat }: 
               </li>
             )
           })}
+          {/* L'avancement et « Relancer » sont dans « Photos ». */}
+          {coming.map((a) => <li key={a.id}><a className="gather" href={`#/${p.id}/maison`}><span>{here.view.inside ? 'Toute la pièce' : 'Vue assemblée'}</span><small className="alert"><span>{isBusy(a.status) ? 'En cours' : 'À relancer'}</span></small></a></li>)}
+          {gather && <li><button type="button" className="gather" onClick={onGather}>{gatherName(here.view)}</button></li>}
         </ul>
       )}
     </nav>
