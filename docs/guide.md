@@ -4,15 +4,15 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 
 ## En bref
 
-1. **Photos** : créer un dossier par côté de la maison, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule.
+1. **Photos** : créer un dossier par côté de la maison, ou par pièce, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule.
 2. **Modifier** : ouvrir une photo, « Détecter les zones », toucher ce qui ne doit pas changer, choisir une partie de la maison, puis un matériau. Chaque partie se crée séparément, et toutes les combinaisons déjà créées s'assemblent ensuite instantanément, sans Codex. Chaque photo garde ses propres changements. « Retenir cette version » garde une combinaison.
 3. **Appliquer les mêmes changements** : sur une autre photo du dossier, l'appli propose de reprendre ce qui a été fait sur la première. Voir plus bas.
-4. **Matériaux et consignes** : un catalogue de 32 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
+4. **Matériaux et consignes** : un catalogue de 41 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
 5. **Partager** : un lien à envoyer à la famille ou à un artisan, une présentation en un seul fichier à envoyer au client, des planches PDF A3, ou un ZIP de toutes les images.
 
 ## L'accueil
 
-Le projet touché en dernier est en grand, avec une photo par côté de la maison (celles qui ont changé d'abord) et, dessous, ce qui y est posé. Un seul fil à plomb traverse la bande : à sa gauche la maison aujourd'hui, à sa droite le projet. On le tire à la souris, au doigt par ses étiquettes, ou avec les flèches du clavier ; on peut aussi faire défiler la bande, chaque photo change en passant dessous. Toucher une photo l'ouvre dans « Modifier ».
+Le projet touché en dernier est en grand, avec une photo par côté de la maison et par pièce (celles qui ont changé d'abord) et, dessous, ce qui y est posé. Un seul fil à plomb traverse la bande : à sa gauche la maison aujourd'hui, à sa droite le projet. On le tire à la souris, au doigt par ses étiquettes, ou avec les flèches du clavier ; on peut aussi faire défiler la bande, chaque photo change en passant dessous. Toucher une photo l'ouvre dans « Modifier ».
 
 Quand la maison a peu de dossiers, d'autres photos complètent la bande, jusqu'à quatre ; elle s'arrête à dix côtés. Les autres projets sont dessous, du plus récent au plus ancien, et « nouvel avis » signale ceux où quelqu'un a répondu à un lien partagé.
 
@@ -42,6 +42,22 @@ Une image sert à tous les bâtiments d'une même photo : poser sur la grange un
 
 Quand les zones sont redessinées, chaque bâtiment garde ce qu'il portait. Les projets de « Toute la maison » n'ont encore qu'un matériau par partie.
 
+## Les murs intérieurs
+
+Peinture, papier peint, lambris, enduit, carrelage : tout s'essaie sur la photo d'une pièce.
+
+1. Dans « Photos », « Nouvelle pièce » crée un dossier pour elle. On peut aussi y déplacer une photo, ou dire d'un dossier déjà fait qu'il « montre une pièce ». Dans « Modifier », « C'est une photo d'intérieur » fait la même chose.
+2. « Détecter les murs » repère chaque mur, et laisse le plafond, le sol, les plinthes, les portes, les fenêtres, les rideaux, les meubles et les cadres. Un rideau tiré à plat ou un grand tableau peut être pris pour un mur : le toucher dans « Zones », puis « Laisser tel quel ».
+3. L'onglet « Matériaux » s'appelle alors « Murs ». « Où ? », ou un doigt sur la photo, choisit un seul mur ou « Partout ».
+
+**Peindre ne coûte rien.** Une couleur se pose tout de suite, sans Codex, et cache la précédente. Les ombres et la lumière de la pièce restent : un mur dans un coin sombre reste plus sombre.
+
+**Repeindre sur un ancien papier peint** demande une image, une seule fois : ses motifs se devineraient sous la couleur. Poser d'abord « Peinture mate, blanc cassé », du catalogue. Toutes les couleurs s'essaient ensuite dessus gratuitement.
+
+**Un papier peint demande une image**, comme un enduit dehors. Elle sert à tous les murs de la photo : le poser ensuite sur un autre est immédiat. Le mieux est de partir de la photo du rouleau ou de la page du magasin. Aplomb respecte à peu près la taille des motifs, en la comparant aux portes : l'écrire dans « Détails de pose » (« un motif fait 32 cm de haut ») aide beaucoup. « Nuancier » change ensuite la couleur du fond, sans toucher aux motifs.
+
+Ce qu'une pièce n'a pas : le plafond, le sol et les portes ne se changent pas ; ses m² ne se devinent pas tout seuls (« Estimer les m² », avec une longueur connue, sur un mur vu de face) ; et elle n'entre ni dans « Toute la maison », ni dans la vue 3D, ni dans le dossier pour la mairie. Les consignes générales ne la concernent pas : utiliser ses « Précisions ». Ses changements se reprennent sur les autres photos de la même pièce, pas d'une pièce à l'autre.
+
 ## Reprendre les mêmes changements
 
 Sur une photo encore intacte, « Appliquer à cette photo » reprend tout ce qui a été fait sur une autre photo du même côté : zones à changer, matériaux, teintes, éléments ajoutés. Depuis la photo déjà modifiée, « Appliquer aux autres photos » en traite plusieurs d'un coup.
@@ -66,7 +82,7 @@ Sous les matériaux, le nuancier change la couleur d'un enduit, des volets ou du
 
 ## Toute la maison
 
-Dans « Modifier », « Toute la maison » compare jusqu'à trois projets complets côte à côte, avec leur budget : un matériau et une teinte par partie, appliqués à une photo de chaque dossier (la première modifiée). Les rendus existants resservent, et un bouton crée ceux qui manquent. « Retenir pour toute la maison » reprend le projet dans le dossier pour la mairie.
+Dans « Modifier », « Toute la maison » compare jusqu'à trois projets complets côte à côte, avec leur budget : un matériau et une teinte par partie, appliqués à une photo de chaque dossier (la première modifiée). Les pièces n'en font pas partie. Les rendus existants resservent, et un bouton crée ceux qui manquent. « Retenir pour toute la maison » reprend le projet dans le dossier pour la mairie.
 
 ## La vue 3D (essai)
 
@@ -87,6 +103,8 @@ Le rendu imite une photo. À l'ouverture, la lumière du ciel est calculée une 
 L'échelle vient d'une porte de la photo, supposée haute de 2,05 m. Sur une façade vue de face, la surface est juste à 10 ou 20 % près. Vue de biais, elle peut être fausse du simple au double : mesurer alors une longueur sur place et la reporter sur la photo (« Zones », puis « Mesurer »). Seuls les murs à changer sont comptés.
 
 Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, pose comprise, relevée fin 2026 : [murs en pierre](https://www.habitatpresto.com/mag/maconnerie/prix-renovation-mur-pierre), [joints](https://www.ootravaux.fr/construction-renovation/maconnerie-fondations/maconnerie/joint-de-pierre-prix.html), [enduits](https://www.lamaisonsaintgobain.fr/facades/conseils/avant-de-vous-lancer-dans-les-travaux-de-facades/prix-enduit-m2), [bardage](https://www.lamaisonsaintgobain.fr/facades/conseils/embellissement-de-la-facade/prix-bardage-exterieur-au-m2), toiture ([1](https://www.prix-travaux-m2.com/prix-toiture.php), [2](https://info.fr/toiture-et-charpente/), [3](https://abctravaux.org/prix-m2-toiture/)), [peinture des volets](https://www.prix-travaux-m2.com/prix-peinture-volets-bois.php), [portes de garage](https://abctravaux.org/prix-porte-de-garage-sectionnelle/), fenêtres ([1](https://www.lamaisonsaintgobain.fr/guides-travaux/menuiseries-exterieures/prix-fenetre-pvc), [2](https://www.prix-pose.com/fenetre-porte-veranda)). Elles sont dans `shared/prices.ts`. La fourchette suit le nom du matériau : une « Tuile plate » qui est en fait une plaque de métal est chiffrée trop cher. L'échafaudage, la dépose et les réparations ne sont pas comptés à part.
+
+Pour les murs intérieurs, relevé en décembre 2026, pose comprise : peinture ([1](https://travaux.com/peinture/guide-des-prix/prix-pose-peinture), [2](https://www.habitatpresto.com/mag/revetement/mur/dossier-peinture-interieure)), papier peint ([1](https://www.prix-pose.com/papier-peint/), [2](https://www.ootravaux.fr/construction-renovation/finitions/revetements-muraux-et-plafonds/devis-pose-papier-peint.html)), [lambris](https://www.prix-pose.com/lambris), carrelage ([1](https://www.travaux.com/sols-carrelage/guide-des-prix/carrelage), [2](https://www.lamaisonsaintgobain.fr/guides-travaux/amenagement-interieur/prix-pose-faience-m2)), [enduit décoratif](https://www.lamaisonsaintgobain.fr/salles-de-bain/conseils/decoration-de-la-salle-de-bain/quel-enduit-decoratif-pour-ma-salle-de-bain). Décoller un ancien papier ou reboucher les murs vient en plus.
 
 ## Le lien à partager
 
@@ -130,7 +148,7 @@ L'enduit et la toiture déjà créés s'adaptent autour de l'élément sans nouv
 
 L'onglet « Mairie » prépare les pièces à joindre à une déclaration préalable (Cerfa 16702) : plan de situation, façades aujourd'hui et après travaux à l'échelle et cotées, insertion, photos de près et de loin, notice des matériaux en secteur protégé. Il dit lesquelles sont utiles pour ces travaux et ce qu'il manque.
 
-1. Retenir une version par côté de la maison dans « Modifier ».
+1. Retenir une version par côté de la maison dans « Modifier ». Les pièces n'y entrent pas : la mairie ne regarde que le dehors.
 2. Trouver l'adresse, poser la maison sur la carte, toucher les parcelles du terrain.
 3. Choisir les deux photos du terrain et placer sur la carte l'endroit d'où elles sont prises.
 4. Vérifier les façades redressées, et corriger les coins du mur si une ligne penche.

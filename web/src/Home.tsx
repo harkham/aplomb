@@ -112,7 +112,7 @@ export function Projects({ projects: [latest, ...others], start, children, ...ma
           </div>
           {latest.photos > 0 && <a className="button primary" href={linkTo(latest)}>Ouvrir le projet</a>}
         </div>
-        <Band key={latest.id} tiles={tilesOf(latest)} label="Les côtés de la maison">
+        <Band key={latest.id} tiles={tilesOf(latest)} label="Les côtés de la maison et les pièces">
           {latest.sides.length < 3 && (
             <a className="add-photos" href={`#/${latest.id}/maison`}>
               <Mark />

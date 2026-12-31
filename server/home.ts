@@ -1,5 +1,5 @@
 import { montage } from '../shared/montage.ts'
-import { anglesOf, isChanged, partsOf, sidesOf, todayOf, type Angle, type Project, type ProjectSummary, type SideSummary } from '../shared/types.ts'
+import { anglesOf, isChanged, mainAngles, partsOf, todayOf, type Angle, type Project, type ProjectSummary, type SideSummary } from '../shared/types.ts'
 import { touchedAt } from './store.ts'
 
 /** En dessous, la bande de l'accueil aurait un trou : d'autres photos la complètent. */
@@ -23,9 +23,9 @@ function sideOf(p: Project, { view, root, base, work }: Angle, changed: boolean)
   }
 }
 
-/** Ce que l'accueil montre d'un projet : une photo par côté de la maison, celles qui ont changé d'abord. */
+/** Ce que l'accueil montre d'un projet : une photo par côté de la maison et par pièce, celles qui ont changé d'abord. */
 export function summaryOf(p: Project): ProjectSummary {
-  const sides = sidesOf(p)
+  const sides = mainAngles(p)
   const others = p.views.flatMap((v) => anglesOf(p, v)).filter((a) => !sides.some((s) => s.root === a.root))
   const byChange = (list: Angle[]) => list.map((a) => ({ a, changed: isChanged(p, a) })).sort((x, y) => Number(y.changed) - Number(x.changed))
   return {

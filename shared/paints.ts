@@ -55,4 +55,30 @@ export const PAINTS: Record<Zone, { color: string; name: string }[]> = {
     #8d8f8e gris
     #3a3b3c noir
   `),
+  interieur: list(`
+    #f6f5f1 blanc
+    #efe9dc blanc cassé
+    #e4d9c5 lin
+    #d6c6ac beige
+    #b9a68e taupe clair
+    #857567 taupe
+    #dcdddb gris perle
+    #a9adad gris clair
+    #6c7376 gris ardoise
+    #3a4045 anthracite
+    #cfdbe0 bleu ciel
+    #8ba5b3 bleu gris
+    #2f5d6b bleu canard
+    #22384d bleu nuit
+    #c3ccb6 vert tilleul
+    #98a68b vert sauge
+    #5d6b4c vert olive
+    #2f4a3e vert sapin
+    #ecd8cd rose poudré
+    #cf9f8d vieux rose
+    #b3654a terracotta
+    #6b2b35 bordeaux
+    #f0dfae jaune paille
+    #cf9f45 jaune ocre
+  `),
 }

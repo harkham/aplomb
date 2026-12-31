@@ -16,7 +16,7 @@ export function Materials({ project: p, act }: { project: Project; act: Act }) {
       <section>
         <div className="section-head">
           <h1>Les matériaux à essayer</h1>
-          <p>Enduit, ardoise, tuile, peinture des volets, pavés, porte de garage… Déposez une photo du produit (échantillon, gros plan, autre maison), ou prenez un modèle du catalogue.</p>
+          <p>Enduit, ardoise, tuile, peinture des volets, pavés, porte de garage, papier peint… Déposez une photo du produit (échantillon, gros plan, autre maison), ou prenez un modèle du catalogue.</p>
           <div className="row">
             {SURFACES.map((s) => (
               <button type="button" key={s} onClick={() => setAdding(s)}><i className="swatch" style={{ background: ZONE_INFO[s].color }} />{s === 'element' ? 'Ajouter une porte, une fenêtre…' : `Ajouter pour ${ZONE_INFO[s].the}`}</button>
@@ -32,6 +32,7 @@ export function Materials({ project: p, act }: { project: Project; act: Act }) {
       </section>
       <aside className="brief">
         <h2>Consignes pour toute la maison</h2>
+        {p.views.some((v) => v.inside) && <p className="hint">Elles valent pour le dehors. Celles d'une pièce s'écrivent dans Modifier, sous « Précisions ».</p>}
         <AutoText
           label="Que faut-il remplacer, et où ?" value={p.brief.replace} rows={4}
           hint="Facultatif : les zones de chaque photo délimitent déjà les parties à changer."
@@ -91,7 +92,7 @@ function MaterialCard({ project: p, material: m, act }: { project: Project; mate
         )}
         <AutoText
           label={m.size ? 'Détails du modèle' : 'Détails de pose'} value={m.notes} rows={3}
-          placeholder={m.size ? 'Ex. : bois peint en bleu, ouverture à deux vantaux, référence du fournisseur' : "Ex. : teinte sable, joints larges, bande lisse de 40 cm sous la gouttière, référence du fournisseur"}
+          placeholder={m.size ? 'Ex. : bois peint en bleu, ouverture à deux vantaux, référence du fournisseur' : m.surface === 'interieur' ? 'Ex. : un motif fait 32 cm de haut, bande de 10 cm laissée blanche sous le plafond, référence du magasin' : "Ex. : teinte sable, joints larges, bande lisse de 40 cm sous la gouttière, référence du fournisseur"}
           onSave={(notes) => act('PATCH', path, { notes })}
         />
         {m.surface !== 'sol' && <Figure label={m.size ? 'Prix posé, en euros' : 'Prix posé, en euros par m²'} value={m.price} optional onSave={(price) => act('PATCH', path, { price })}

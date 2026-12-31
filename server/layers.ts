@@ -21,7 +21,7 @@ type Rgb = readonly [number, number, number]
 /**
  * Les couleurs demandées à Codex : une par mur et une par toiture, sinon deux bâtiments qui se touchent ne feraient qu'une tache.
  * Les prompts les nomment (`SEGMENT_COLORS`) : changer les deux ensemble. Aucune n'est la version sombre d'une autre, car
- * c'est ce que donne un bord flou contre du noir.
+ * c'est ce que donne un bord flou contre du noir. Dans une pièce, seules celles des murs servent.
  */
 const PALETTE: { zone: Zone; rgb: Rgb }[] = [
   { zone: 'mur', rgb: [255, 0, 0] },
@@ -38,19 +38,24 @@ const PALETTE: { zone: Zone; rgb: Rgb }[] = [
   // Le bas de mur ne se devine pas : il se dessine, ou se reprend d'une autre photo.
   { zone: 'soubassement', rgb: [255, 255, 255] },
 ]
+/** Les mêmes places dans la liste : une couleur laissée telle quelle se retrouve par son rang. */
+const paletteOf = (room?: boolean): typeof PALETTE => (room ? PALETTE.flatMap((c) => (c.zone === 'mur' ? [{ ...c, zone: 'interieur' as const }] : [])) : PALETTE)
 /** Au-delà de cet écart, la couleur n'est aucune des nôtres : c'est un bord flou, ses voisins décideront. */
 const DOUBT = 75
 
 /** Un mur coupé par une porte ou une plante reste un seul mur, si l'écart ne dépasse pas cette part de la largeur. */
 const REACH = 0.1
+/** Dans une pièce, un canapé ou une armoire en cache une bien plus grande part, et chaque mur a déjà sa couleur. */
+const ROOM_REACH = 0.5
 
-/** Transforme l'image en aplats de couleur produite par Codex en pans propres. `off` : les couleurs à laisser telles quelles. */
-export async function pansFromSegments(image: Buffer, { width, height }: Size, { base = false, off = [] }: { base?: boolean; off?: number[] } = {}): Promise<Pans> {
+/** Transforme l'image en aplats de couleur produite par Codex en pans propres. `off` : les couleurs à laisser telles quelles. `room` : une pièce. */
+export async function pansFromSegments(image: Buffer, { width, height }: Size, { base = false, off = [], room = false }: { base?: boolean; off?: number[]; room?: boolean } = {}): Promise<Pans> {
+  const palette = paletteOf(room)
   const { data, info } = await sharp(image).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
   const [w, h] = [info.width, info.height]
   const n = w * h
-  const NONE = PALETTE.length + 1
-  const colors = PALETTE.flatMap(({ zone, rgb }, k) => (zone === 'soubassement' && !base ? [] : [[k + 1, ...rgb]]))
+  const NONE = palette.length + 1
+  const colors = palette.flatMap(({ zone, rgb }, k) => (zone === 'soubassement' && !base ? [] : [[k + 1, ...rgb]]))
   colors.push([NONE, 0, 0, 0])
   let keys = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
@@ -67,9 +72,9 @@ export async function pansFromSegments(image: Buffer, { width, height }: Size, {
   for (let i = 0; i < n; i++) if (keys[i] === NONE) keys[i] = 0
   // Déborde un peu sous les gouttières et contre les encadrements : sans cela, un filet de l'ancien mur reste visible.
   const grown = grow(keys, w, h, Math.max(1, Math.round(w / 480)))
-  const zoneOf = (key: number) => PALETTE[key - 1].zone
+  const zoneOf = (key: number) => palette[key - 1].zone
   // Codex donne parfois la même couleur à deux bâtiments accolés : leur hauteur les distingue.
-  const small = level(group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => (zoneOf(key) === 'menuiserie' ? 0 : w * REACH), (key) => off.includes(key - 1)))
+  const small = level(group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => (zoneOf(key) === 'menuiserie' ? 0 : w * (room ? ROOM_REACH : REACH)), (key) => off.includes(key - 1)))
   const ids = new Uint8Array(width * height)
   for (let y = 0; y < height; y++) {
     const row = Math.min(h - 1, Math.floor(((y + 0.5) * h) / height)) * w
@@ -217,25 +222,26 @@ export async function zoneMask(projectId: string, layer: Layer, zone: Zone, base
  * Le calque en aplats de couleur, comme Codex les dessine : un modèle à suivre pour une photo prise d'un autre angle.
  * `off` : les couleurs des murs et des toits laissés tels quels, à retrouver et à laisser aussi sur l'autre photo.
  */
-export async function segmentsOf(projectId: string, layer: Layer, { width, height }: Picture): Promise<{ image: Buffer; base: boolean; off: number[] }> {
+export async function segmentsOf(projectId: string, layer: Layer, { width, height }: Picture, room = false): Promise<{ image: Buffer; base: boolean; off: number[] }> {
+  const palette = paletteOf(room)
   const pans = await readPans(filePath(projectId, layer.file!), { width, height })
   const size = new Uint32Array(256)
   for (const id of pans.ids) size[id]++
   // Il y a peu de couleurs : ce qui doit changer passe d'abord, sinon il peut finir en noir, et serait oublié sur l'autre photo.
   const order = Array.from({ length: 255 }, (_, k) => k + 1).filter((id) => size[id]).sort((a, b) => pans.off[a] - pans.off[b] || size[b] - size[a])
-  const free = new Map(ZONES.map((z) => [z, PALETTE.flatMap((c, k) => (c.zone === z ? [k] : []))]))
+  const free = new Map(ZONES.map((z) => [z, palette.flatMap((c, k) => (c.zone === z ? [k] : []))]))
   const colors = new Map<number, Rgb>([[0, [0, 0, 0]]])
   const last = new Map<string, number>()
   const off: number[] = []
   for (const id of order) {
     const zone = ZONES[pans.zones[id] - 1]
     const left = pans.off[id] === 1
-    const own = zone === 'mur' || zone === 'toit'
+    const own = zone === 'mur' || zone === 'toit' || zone === 'interieur'
     // Une porte ou un sol laissé tel quel n'a pas de couleur à lui : il est en noir, comme tout ce qui ne change pas.
     const color = own ? (free.get(zone)!.shift() ?? last.get(`${zone} ${left}`)) : left ? undefined : free.get(zone)![0]
     if (color !== undefined && own && !last.has(`${zone} ${left}`)) last.set(`${zone} ${left}`, color)
     if (color !== undefined && left) off.push(color)
-    colors.set(id, color === undefined ? [0, 0, 0] : PALETTE[color].rgb)
+    colors.set(id, color === undefined ? [0, 0, 0] : palette[color].rgb)
   }
   const data = Buffer.alloc(pans.ids.length * 3)
   pans.ids.forEach((id, i) => data.set(colors.get(id)!, i * 3))

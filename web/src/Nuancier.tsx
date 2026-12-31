@@ -5,7 +5,7 @@ import { ZONE_INFO, type Tint, type Zone } from '../../shared/types.ts'
 import { currentColor, type Source } from './live.tsx'
 
 /** Change la teinte d'une partie de la maison. L'image suit tout de suite : aucun appel à Codex. */
-export function Nuancier({ zone, pan, tint, from, source, bare, picking, onTint, onPick, children }: {
+export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, onTint, onPick, children }: {
   zone: Zone
   /** Le seul pan à repeindre. */
   pan?: number
@@ -15,6 +15,8 @@ export function Nuancier({ zone, pan, tint, from, source, bare, picking, onTint,
   source: Source
   /** Aucun matériau posé : c'est la photo d'aujourd'hui qui est repeinte. */
   bare: boolean
+  /** Un papier peint ou un lambris est posé : voir `isLaid`. */
+  laid: boolean
   picking: boolean
   onTint: (t: Tint | undefined) => void
   onPick: (on: boolean) => void
@@ -49,9 +51,15 @@ export function Nuancier({ zone, pan, tint, from, source, bare, picking, onTint,
 
   return (
     <section className="nuancier" aria-labelledby={id}>
-      <h2 id={id}>Nuancier</h2>
+      <h2 id={id}>{zone === 'interieur' && !laid ? 'Peindre' : 'Nuancier'}</h2>
       <p className="hint">{zone === 'menuiserie'
         ? 'La couleur change tout de suite, sans consommer de quota. Les vitres et les cadres d’une autre couleur ne bougent pas.'
+        : zone === 'interieur'
+          ? laid
+            ? 'La couleur du fond change tout de suite, sans consommer de quota. Les motifs et la lumière restent.'
+            : !bare
+            ? 'La couleur change tout de suite, sans consommer de quota. La lumière et les ombres restent.'
+            : 'La couleur change tout de suite, sans consommer de quota. Si l’ancien papier peint se devine dessous, posez d’abord « Peinture mate », plus bas : toutes les couleurs s’essaieront ensuite dessus.'
         : bare && (zone === 'mur' || zone === 'soubassement')
           ? "La couleur change tout de suite, sans consommer de quota. Pour un enduit, posez d'abord un matériau : ici, les pierres restent visibles."
           : 'La couleur change tout de suite, sans consommer de quota. Le relief et la lumière restent.'}</p>
@@ -77,7 +85,7 @@ export function Nuancier({ zone, pan, tint, from, source, bare, picking, onTint,
           {from && !picking && !tint && <span className="hint">Choisissez maintenant une teinte.</span>}
         </p>
       )}
-      {tint && <p className="hint">Un écran ne montre jamais une teinte exacte : décidez sur un échantillon, dehors.</p>}
+      {tint && <p className="hint">Un écran ne montre jamais une teinte exacte : décidez sur un échantillon, {zone === 'interieur' ? 'collé au mur, de jour et le soir' : 'dehors'}.</p>}
     </section>
   )
 }

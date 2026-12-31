@@ -59,6 +59,17 @@ export const CATALOG: CatalogItem[] = [
     ['calcaire', 'Dalles de calcaire', 'Grandes dalles de calcaire clair, joints fins.'],
     ['stabilise', 'Stabilisé', 'Sable stabilisé doré, compacté.'],
   ]),
+  ...list('interieur', [
+    ['peinture-mate', 'Peinture mate, blanc cassé', "Peinture mate unie, blanc cassé, deux couches. Elle cache entièrement ce qu'il y avait dessous : papier peint, joints, taches."],
+    ['papier-lin', 'Papier peint uni, effet lin', 'Papier peint intissé uni, aspect toile de lin, beige clair.'],
+    ['papier-rayures', 'Papier peint à rayures, beige et blanc', 'Papier peint à larges rayures verticales beige et blanc, environ 9 cm chacune.'],
+    ['papier-fleurs', 'Papier peint à fleurs, style campagne', 'Papier peint à petits bouquets roses et verts sur fond crème. Un bouquet fait environ 10 cm.'],
+    ['papier-feuillage', 'Papier peint feuillage, vert', 'Papier peint à grands feuillages verts sur fond clair. Une feuille fait environ 25 cm.'],
+    ['toile-jouy', 'Toile de Jouy, bleue', "Papier peint à scènes champêtres dessinées en bleu sur fond blanc cassé. Une scène fait environ 35 cm."],
+    ['lambris-blanc', 'Lambris bois peint, blanc', 'Lames de bois verticales peintes en blanc satiné, largeur environ 9 cm.'],
+    ['chaux-lissee', 'Enduit à la chaux lissé, sable', 'Enduit à la chaux lissé à la lisseuse, ton sable, légers nuages, sans relief.'],
+    ['carrelage-metro', 'Carrelage métro, blanc', 'Petits carreaux blancs brillants biseautés, 7,5 x 15 cm, posés en quinconce, joints gris clair.'],
+  ]),
   ...elements([
     ['garage-anthracite', 'Porte de garage sectionnelle, anthracite', 2.4, 2, 'Quatre grands panneaux horizontaux rainurés, gris anthracite mat RAL 7016.'],
     ['garage-bois', 'Porte de garage battante, chêne', 2.4, 2, 'Deux vantaux en lames verticales de chêne naturel, pentures en fer forgé noir.'],

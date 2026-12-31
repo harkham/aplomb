@@ -1,9 +1,15 @@
 import {
-  isChanged, isDated, layerOf, pansOf, partsOf, rootOf, todayOf,
-  type Angle, type Layer, type Part, type Project, type Render, type Retouch, type Zone,
+  anglesOf, isChanged, isDated, isMisread, layerOf, pansOf, partsOf, rootOf, todayOf,
+  type Angle, type Layer, type Part, type Project, type Render, type Retouch, type View, type Zone,
 } from './types.ts'
 
 /** Reprendre sur une photo les changements faits sur une autre, prise d'un autre angle. */
+
+/** D'un côté de la maison à l'autre, ce sont les mêmes murs et le même toit. Une pièce n'a rien en commun avec la suivante. */
+export const canCopy = (from: View, to: View) => from === to || (!from.inside && !to.inside)
+
+/** Une autre photo peut recevoir ce qui est fait sur celle-ci. */
+export const hasOthers = (p: Project, { view, root }: Angle) => p.views.some((v) => canCopy(view, v) && anglesOf(p, v).some((a) => a.root !== root))
 
 /** Les éléments ajoutés sur une photo, dans l'ordre où ils l'ont été. */
 export function elementsOf({ view, base }: Angle): Retouch[] {
@@ -61,7 +67,8 @@ export function mostSeen(layer: Layer | undefined, zone: Zone, parts: Part[]): P
 export function imagesFor(p: Project, from: Angle, to: Angle): number {
   const { parts, elements } = changesOf(p, from)
   let base = todayOf(to.base).id
-  const layer = layerOf(to.view, todayOf(to.base))
+  const found = layerOf(to.view, todayOf(to.base))
+  const layer = isMisread(to.view, found) ? undefined : found
   const renders = new Set(parts.filter((x) => x.render && (!layer?.file || layer.shares[x.zone]) && !sameRender(p, to, x.render)).map((x) => x.render!.id))
   const placed = elements.filter((e) => {
     const known = sameElement(p, to, e, base)

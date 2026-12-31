@@ -1,4 +1,4 @@
-import { zoneCode, type Part, type Tint, type Zone } from './types.ts'
+import { isPaint, zoneCode, type Part, type Tint, type Zone } from './types.ts'
 
 /** Change la teinte d'une partie de la photo sans Codex. Le même calcul sert à l'aperçu (navigateur) et à l'image finale (serveur). */
 
@@ -82,6 +82,8 @@ export interface Coat {
   strength: Uint8Array
   /** Lumière de la photo : 1 au soleil, moins à l'ombre. Une couleur y paraît plus sombre que sur le nuancier. */
   light: number
+  /** De 0 à 1 : ce qu'on garde des nuances d'origine. */
+  keep: number
 }
 
 /** Une pierre moyenne en plein jour. Les murs servent de repère, comme la charte grise d'un photographe. */
@@ -96,6 +98,30 @@ function exposure(color: (i: number) => Rgb, codes: Uint8Array) {
   return Math.min(1, Math.max(0.25, (lights[Math.floor(lights.length / 2)] / STONE) ** 0.7))
 }
 
+/** Un plafond, une porte ou des plinthes blanches. */
+const WHITE = 0.7
+/**
+ * Dans une pièce, les murs ne servent pas de repère : ils peuvent être bleu nuit comme blancs. Ce qu'on y voit de plus clair,
+ * hors lampes et fenêtres, est presque toujours blanc : c'est lui qui dit s'il fait sombre.
+ */
+function indoors(color: (i: number) => Rgb, n: number) {
+  const step = Math.max(1, Math.floor(n / 60_000))
+  const lights: number[] = []
+  for (let i = 0; i < n; i += step) {
+    const y = luminance(...color(i))
+    if (y < 0.93) lights.push(y)
+  }
+  if (lights.length < 200) return 1
+  lights.sort((a, b) => a - b)
+  return Math.min(1, Math.max(0.35, lights[Math.floor(lights.length * 0.92)] / WHITE))
+}
+
+/**
+ * Un papier peint ou un lambris est posé dans la pièce : seule la couleur de son fond change, ses motifs restent. Sur un mur nu ou
+ * peint, au contraire, la peinture couvre tout.
+ */
+export const isLaid = ({ zone, material }: Pick<Part, 'zone' | 'material'>) => zone === 'interieur' && !isPaint(material)
+
 /** Seulement quelques pans de la zone. `ids` : le pan de chaque pixel. */
 export interface Only {
   ids: Uint8Array
@@ -104,10 +130,10 @@ export interface Only {
 
 /**
  * Décide ce qui sera repeint. Sur les menuiseries, on change une seule peinture : ni les vitres, ni les cadres
- * d'une autre couleur. Sans `from`, c'est la couleur principale de la zone.
+ * d'une autre couleur. Sans `from`, c'est la couleur principale de la zone. `laid` : voir `isLaid`.
  */
-export function coat(px: Pixels, codes: Uint8Array, width: number, height: number, zone: Zone, from?: string, only?: Only): Coat | null {
-  const found = decide(px, codes, width, height, zone, from, only)
+export function coat(px: Pixels, codes: Uint8Array, width: number, height: number, zone: Zone, from?: string, only?: Only, laid = false): Coat | null {
+  const found = decide(px, codes, width, height, zone, from, only, laid)
   if (found) soften(found.strength, width, height)
   return found
 }
@@ -124,27 +150,28 @@ function soften(strength: Uint8Array, width: number, height: number) {
   }
 }
 
-function decide(px: Pixels, all: Uint8Array, width: number, height: number, zone: Zone, from?: string, only?: Only): Coat | null {
+function decide(px: Pixels, all: Uint8Array, width: number, height: number, zone: Zone, from?: string, only?: Only, laid = false): Coat | null {
   const code = zoneCode(zone)
   const { data, channels } = px
   const n = all.length
   const color = (i: number): Rgb => [LINEAR[data[i * channels]], LINEAR[data[i * channels + 1]], LINEAR[data[i * channels + 2]]]
   const strength = new Uint8Array(n)
   // La lumière se lit sur tous les murs, même si un seul se repeint.
-  const light = exposure(color, all)
+  const keep = KEEP[zone]
+  const light = zone === 'interieur' ? indoors(color, n) : exposure(color, all)
   const codes = only ? all.map((c, i) => (c === code && !only.pans.includes(only.ids[i]) ? 0 : c)) : all
 
   if (zone !== 'menuiserie') {
     const main = from ?? mainColor(color, (i) => codes[i] === code, n, () => 1)
     if (!main) return null
-    const { near, far, least } = FEEL[zone]
+    const { near, far, least } = laid ? LAID : FEEL[zone]
     const [u0, v0] = hue(...parse(main))
     for (let i = 0; i < n; i++) {
       if (codes[i] !== code) continue
       const [u, v] = hue(...color(i))
       strength[i] = 255 * Math.max(least, 1 - smooth(near, far, Math.hypot(u - u0, v - v0)))
     }
-    return { zone, from: main, strength, light }
+    return { zone, from: main, strength, light, keep: laid ? KEEP.mur : keep }
   }
 
   const { label, list } = pieces(codes, width, height, code)
@@ -191,13 +218,13 @@ function decide(px: Pixels, all: Uint8Array, width: number, height: number, zone
     }
     return count
   }
-  if (from) return paint(from) ? { zone, from, strength, light } : null
+  if (from) return paint(from) ? { zone, from, strength, light, keep } : null
   const total = list.reduce((sum, x) => sum + x.size, 0)
   const vivid = mainColor(color, (i) => label[i] > 0 && !list[label[i]].onRoof, n, (c) => Math.max(0, Math.hypot(...hue(...c)) - VIVID))
-  if (vivid && Math.hypot(...hue(...parse(vivid))) >= VIVID && paint(vivid) > 0.05 * total) return { zone, from: vivid, strength, light }
+  if (vivid && Math.hypot(...hue(...parse(vivid))) >= VIVID && paint(vivid) > 0.05 * total) return { zone, from: vivid, strength, light, keep }
   // Aucune peinture vive : on change la couleur des cadres.
   const frames = mainColor(color, (i) => label[i] > 0, n, (c) => (Math.hypot(...hue(...c)) < VIVID ? luminance(...c) : 0))
-  return frames && paint(frames) ? { zone, from: frames, strength, light } : null
+  return frames && paint(frames) ? { zone, from: frames, strength, light, keep } : null
 }
 
 /** La couleur la plus présente, à sa luminosité habituelle : ni celle de l'ombre, ni celle d'un reflet. */
@@ -239,13 +266,15 @@ const FEEL: Record<Exclude<Zone, 'menuiserie'>, { near: number; far: number; lea
   soubassement: { near: 0.1, far: 0.3, least: 0.5 },
   toit: { near: 0.14, far: 0.4, least: 0.6 },
   sol: { near: 0.12, far: 0.35, least: 0.4 },
+  // Une peinture couvre tout : taches, raccords, et l'ancienne couleur, qui ressortirait dans l'ombre.
+  interieur: { near: 0, far: 1, least: 1 },
 }
+const LAID = { near: 0.1, far: 0.28, least: 0.1 }
 /** Ce qu'on garde des nuances d'origine. Une peinture couvre d'une seule couleur, un enduit reste nuancé. */
-const KEEP: Record<Zone, number> = { mur: 0.75, soubassement: 0.75, toit: 0.6, menuiserie: 0.15, sol: 0.6 }
+const KEEP: Record<Zone, number> = { mur: 0.75, soubassement: 0.75, toit: 0.6, menuiserie: 0.15, sol: 0.6, interieur: 0.03 }
 
 /** Repeint `data`, une copie de l'image d'où vient `coat`. */
-export function repaint({ data, channels }: Pixels, { zone, from, strength, light }: Coat, to: string) {
-  const keep = KEEP[zone]
+export function repaint({ data, channels }: Pixels, { zone, from, strength, light, keep }: Coat, to: string) {
   const [r0, g0, b0] = parse(from)
   const [r1, g1, b1] = parse(to).map((x) => x * light)
   const y0 = Math.max(0.004, luminance(r0, g0, b0))
@@ -271,8 +300,8 @@ export function repaint({ data, channels }: Pixels, { zone, from, strength, ligh
 }
 
 /** Repeint plusieurs parties. Tout se décide sur l'image de départ : leur ordre ne compte pas. `ids` : inutile si aucune ne vise des pans. */
-export function repaintAll(px: Pixels, codes: Uint8Array, ids: Uint8Array | null, width: number, height: number, parts: Pick<Part, 'zone' | 'pans' | 'tint'>[]) {
-  const coats = parts.flatMap(({ zone, pans, tint }) => (tint ? [{ coat: coat(px, codes, width, height, zone, tint.from, pans && ids ? { ids, pans } : undefined), to: tint.to }] : []))
+export function repaintAll(px: Pixels, codes: Uint8Array, ids: Uint8Array | null, width: number, height: number, parts: Pick<Part, 'zone' | 'pans' | 'tint' | 'material'>[]) {
+  const coats = parts.flatMap(({ zone, pans, tint, material }) => (tint ? [{ coat: coat(px, codes, width, height, zone, tint.from, pans && ids ? { ids, pans } : undefined, isLaid({ zone, material })), to: tint.to }] : []))
   for (const x of coats) if (x.coat) repaint(px, x.coat, x.to)
 }
 

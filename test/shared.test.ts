@@ -3,14 +3,21 @@ import fs from 'node:fs'
 import { test } from 'node:test'
 import { maquette } from '../examples/maison-3d.ts'
 import { CATALOG, seenAs } from '../shared/catalog.ts'
+import { filedScenes } from '../shared/filing.ts'
 import { offset, shift } from '../shared/geo.ts'
 import { carry, finishOf, isMixed, paint, put, tidy } from '../shared/looks.ts'
 import { eaveOf, isMaquette, outline, SAMPLE_WIDTH } from '../shared/maquette.ts'
 import { codeOf, copyPans, emptyPans, encircle, fromPixels, insidePolygon, level, pansOfCodes, remember, snap, split, toPixels, upright } from '../shared/pans.ts'
 import { apply, invert, isClean, nearestPoint, plane, type Quad } from '../shared/plan.ts'
-import { totalOf, usualPrice } from '../shared/prices.ts'
+import { costOf, totalOf, usualPrice } from '../shared/prices.ts'
+import { canCopy, imagesFor } from '../shared/same.ts'
 import { markOf } from '../shared/spot.ts'
-import { areaOf, CODE_STEP, whereOf, zoneCode, type Layer, type Look, type Material, type Pan, type Picture } from '../shared/types.ts'
+import { coat, repaint } from '../shared/tint.ts'
+import {
+  areaOf, CODE_STEP, isMisread, mainAngles, partName, partsOf, sidesOf, whereOf, zoneCode, ZONES,
+  type Angle, type Layer, type Look, type Material, type Pan, type Picture, type Project, type Scene, type View, type Zone,
+} from '../shared/types.ts'
+import { facesOf } from '../shared/variants.ts'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not close to ${b}`)
 
@@ -19,7 +26,8 @@ test('every finish of the catalogue has its sample, and a scale for the 3D view'
   for (const { id, surface, size } of CATALOG) {
     assert.ok(fs.existsSync(new URL(`../web/public/catalogue/${id}.jpg`, import.meta.url)), `${id}.jpg is missing`)
     if (surface === 'element') assert.ok(size && size.w > 0 && size.h > 0, `${id} has no size`)
-    else assert.ok(SAMPLE_WIDTH[id] > 0, `${id} has no scale`)
+    // The 3D view only shows the outside.
+    else if (surface !== 'interieur') assert.ok(SAMPLE_WIDTH[id] > 0, `${id} has no scale`)
   }
 })
 
@@ -262,6 +270,68 @@ test('one building is measured on its own', () => {
   // A length drawn by hand: 100 pixels are one meter, and a slope of 30° is twice as large as it looks from the front.
   layer.scale = { x1: 0, y1: 0, x2: 0.1, y2: 0, meters: 1, pitch: 30 }
   close(areaOf(layer, photo, 'toit', [2])!, 20)
+})
+
+test('a room is changed like a side of the house, but stays out of what concerns the outside', () => {
+  const photos = ['street', 'lounge'].map((id) => ({ id, name: `${id}.jpg`, file: `${id}.jpg`, thumb: '', width: 900, height: 600 }) as Picture)
+  const view = (root: string, zone: Zone, inside?: boolean) => ({
+    id: root, name: root, inside, photoIds: [root], instructions: '', assemblies: [], retouches: [],
+    layers: [{ id: root, pictureId: root, status: 'done', file: 'zones.png', shares: { [zone]: 0.4 }, pans: [{ id: 1, zone, share: 0.4, x: 0.5, y: 0.5 }] }],
+    works: { [root]: { picks: {}, tints: { [zone]: { to: '#1b588f', name: 'bleu' } } } },
+  }) as unknown as View
+  const [street, lounge] = [view('street', 'mur'), view('lounge', 'interieur', true)]
+  const scenes = photos.map((base) => ({ id: base.id, viewId: base.id, name: '', base, ...(base.id === 'street' ? street : lounge).works[base.id] }) as unknown as Scene)
+  const p = { id: 'p', photos, views: [street, lounge], materials: [], renders: [], scenes, variants: [] } as unknown as Project
+  assert.deepEqual(mainAngles(p).map((a) => a.root), ['street', 'lounge'])
+  assert.deepEqual(sidesOf(p).map((a) => a.root), ['street'])
+  assert.deepEqual(filedScenes(p).map((x) => x.view.id), ['street'], 'the town hall only looks at the outside')
+  assert.deepEqual(facesOf(p, { id: 'x', name: '', materials: {}, tints: {} }).map((f) => f.view.id), ['street'])
+  assert.ok(!canCopy(street, lounge) && !canCopy(lounge, street) && canCopy(lounge, lounge))
+  assert.deepEqual(partsOf(p, lounge, photos[1], lounge.works.lounge).map((x) => x.name), ['Peinture bleu'])
+
+  // Filed as a room by mistake, a facade hides its changes, asks for its zones again, and loses nothing.
+  const mistaken = { ...street, inside: true }
+  assert.deepEqual([partsOf(p, mistaken, photos[0], street.works.street).length, isMisread(mistaken, street.layers[0]), isMisread(street, street.layers[0])], [0, true, false])
+  const seen = { view: lounge, base: photos[1], root: 'lounge', work: lounge.works.lounge } as Angle
+  const cost = (view: View) => imagesFor(p, seen, { view, base: photos[0], root: 'street', work: { picks: {} } } as Angle)
+  assert.deepEqual([cost(mistaken), cost({ ...lounge, layers: [{ ...lounge.layers[0], pictureId: 'street' }] })], [1, 0], 'finding the walls again takes an image')
+})
+
+test('inside, a colour alone is a paint, and wallpaper has its own price', () => {
+  assert.ok(ZONES.length * CODE_STEP <= 255, 'the code of a zone fits in one byte')
+  assert.equal(partName('interieur', undefined, { to: '#8ba5b3', name: 'bleu gris' }), 'Peinture bleu gris')
+  assert.equal(partName('interieur', { name: 'Papier peint à fleurs, rose' } as Material, { to: '#8ba5b3', name: 'bleu gris' }), 'Papier peint à fleurs, teinte bleu gris')
+  assert.deepEqual(costOf(30, { zone: 'interieur', name: 'Peinture bleu gris' }), { low: 600, high: 1500 })
+  const price = (name: string) => usualPrice({ surface: 'interieur', name })
+  assert.deepEqual([price('Papier peint à fleurs'), price('Toile de Jouy, bleue')], [{ low: 15, high: 55 }, { low: 15, high: 55 }])
+  assert.notDeepEqual(price('Peinture à la chaux, sable'), price('Enduit à la chaux lissé, sable'))
+  assert.equal(price('Liège'), null)
+})
+
+test('paint covers an old wall entirely, while a new wallpaper keeps its pattern when its background changes', () => {
+  // A cream wall with red flowers, beside a white door.
+  const [width, height] = [60, 40]
+  const data = new Uint8Array(width * height * 3)
+  const codes = new Uint8Array(width * height)
+  const flower = (x: number, y: number) => x % 10 < 3 && y % 10 < 3
+  for (let i = 0; i < codes.length; i++) {
+    const [x, y] = [i % width, Math.floor(i / width)]
+    codes[i] = x < 50 ? zoneCode('interieur') : 0
+    data.set(x >= 50 ? [235, 235, 235] : flower(x, y) ? [170, 40, 50] : [230, 215, 180], i * 3)
+  }
+  const after = (laid: boolean) => {
+    const out = data.slice()
+    repaint({ data: out, channels: 3 }, coat({ data, channels: 3 }, codes, width, height, 'interieur', undefined, undefined, laid)!, '#2f5d6b')
+    return (x: number, y: number) => [...out.subarray((y * width + x) * 3, (y * width + x) * 3 + 3)]
+  }
+  const [bare, paper] = [after(false), after(true)]
+  for (const at of [bare, paper]) {
+    const [r, g, b] = at(6, 6)
+    assert.ok(b > g && g > r, `the background is blue: ${[r, g, b]}`)
+    assert.deepEqual(at(55, 20), [235, 235, 235], 'the door does not change')
+  }
+  assert.ok(bare(11, 11)[2] > bare(11, 11)[0], 'no red left under the paint')
+  assert.ok(paper(11, 11)[0] > 2 * paper(11, 11)[2], 'the flowers are still red')
 })
 
 test('a material whose photo shows something else than its name is pointed out', () => {

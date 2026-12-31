@@ -39,7 +39,7 @@ export function Filing({ project: p, act }: { project: Project; act: Act }) {
           <h2>Les travaux à déclarer</h2>
           <p className="hint">Un dossier montre un seul projet : une version par côté de la maison. Vos photos peuvent changer ensuite : le dossier garde la version choisie ici.</p>
           {simple.length > 1 && <div className="row"><button type="button" className="primary" onClick={async () => { for (const x of simple) if (!(await declare(act, x))) return }}>Mettre à jour les {simple.length} côtés qui ont changé</button></div>}
-          {p.views.filter((v) => !v.loose || p.scenes.some((s) => s.viewId === v.id)).map((v) => <Declared key={v.id} project={p} view={v} late={late.find((x) => x.view.id === v.id)} act={act} onChoose={(id) => save({ scenes: { ...f.scenes, [v.id]: id } })} />)}
+          {p.views.filter((v) => !v.inside && (!v.loose || p.scenes.some((s) => s.viewId === v.id))).map((v) => <Declared key={v.id} project={p} view={v} late={late.find((x) => x.view.id === v.id)} act={act} onChoose={(id) => save({ scenes: { ...f.scenes, [v.id]: id } })} />)}
         </section>
 
         {materials.length > 0 && (

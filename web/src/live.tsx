@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { coat, repaint, type Coat } from '../../shared/tint.ts'
+import { coat, isLaid, repaint, type Coat } from '../../shared/tint.ts'
 import { codeOf } from '../../shared/pans.ts'
 import { zoneCode, type Part, type Picture, type Zone } from '../../shared/types.ts'
 import { loadPans, type Codes } from './mask.ts'
@@ -37,12 +37,12 @@ function load(image: string, layer: string, pic: Picture): Promise<Scene> {
 }
 
 const coats = new WeakMap<Scene, Map<string, Coat | null>>()
-/** `pans` : seulement ceux-là. Absents : toute la zone. */
-function coatOf(scene: Scene, zone: Zone, from?: string, pans?: number[]) {
+/** `pans` : seulement ceux-là. Absents : toute la zone. `laid` : voir `isLaid`. */
+function coatOf(scene: Scene, zone: Zone, from?: string, pans?: number[], laid = false) {
   const mine = coats.get(scene) ?? new Map<string, Coat | null>()
   coats.set(scene, mine)
-  const key = `${zone} ${from} ${pans ?? ''}`
-  if (!mine.has(key)) mine.set(key, coat({ data: scene.image.data, channels: 4 }, scene.codes, scene.image.width, scene.image.height, zone, from, pans && { ids: scene.ids, pans }))
+  const key = `${zone} ${from} ${pans ?? ''} ${laid}`
+  if (!mine.has(key)) mine.set(key, coat({ data: scene.image.data, channels: 4 }, scene.codes, scene.image.width, scene.image.height, zone, from, pans && { ids: scene.ids, pans }, laid))
   return mine.get(key)!
 }
 
@@ -54,7 +54,7 @@ export interface Source {
 }
 
 /** Repeint la photo dans le navigateur, avec le même calcul que le serveur : la couleur suit le doigt. */
-export function LiveTint({ source, parts }: { source: Source; parts: Pick<Part, 'zone' | 'pans' | 'tint'>[] }) {
+export function LiveTint({ source, parts }: { source: Source; parts: Pick<Part, 'zone' | 'pans' | 'tint' | 'material'>[] }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [scene, setScene] = useState<Scene | null>(null)
   useEffect(() => {
@@ -67,8 +67,8 @@ export function LiveTint({ source, parts }: { source: Source; parts: Pick<Part, 
     if (!canvas || !scene) return
     const { width, height, data } = scene.image
     const out = new ImageData(new Uint8ClampedArray(data), width, height)
-    for (const { zone, pans, tint } of parts) {
-      const c = tint && coatOf(scene, zone, tint.from, pans)
+    for (const { zone, pans, tint, material } of parts) {
+      const c = tint && coatOf(scene, zone, tint.from, pans, isLaid({ zone, material }))
       if (c) repaint({ data: out.data, channels: 4 }, c, tint.to)
     }
     Object.assign(canvas, { width, height })

@@ -37,9 +37,9 @@
   </picture>
 </p>
 
-Aplomb starts from your own photos of the house. It finds the walls, the roof, the doors and the ground, then puts the
-materials you choose on them. You combine, compare and correct, then share the result with your family, a craftsperson or
-the town hall.
+Aplomb starts from your own photos of the house, outside and inside. It finds the walls, the roof, the doors and the
+ground, then puts the materials you choose on them. You combine, compare and correct, then share the result with your
+family, a craftsperson or the town hall.
 
 The images are made by [Codex](https://developers.openai.com/codex/cli) with your ChatGPT plan: no API key is needed.
 Everything else runs on your computer, in a single Node process without a database. In French, *d'aplomb* means perfectly
@@ -49,7 +49,7 @@ upright, like a wall checked with a plumb line.
 
 ### Change one part, keep the rest of the photo
 
-Pick a wall, the roof, the shutters or the ground, then one of the 32 finishes of the catalog, or a photo of a product you
+Pick a wall, the roof, the shutters or the ground, then one of the 41 finishes of the catalog, or a photo of a product you
 have seen. Only that part changes: everywhere else, your photo stays as it is. Once a finish exists, it combines
 with the others instantly. The color chart repaints a wall or shutters right away, without using your ChatGPT quota.
 
@@ -57,6 +57,13 @@ Aplomb tells each wall and each roof apart. Each building can have its own finis
 Touch the ones to leave as they are: the other photos of the same side follow.
 
 What you did on one photo can be repeated on another photo of the same side of the house, taken from a different angle.
+
+### Paint and paper a room
+
+Make a folder for a room, and Aplomb finds its walls behind the furniture, the frames and the curtains. Paint them in any
+color right away, without using your quota, or try a wallpaper, wood panelling, lime plaster or tiles: from the catalog, or
+from the photo of a roll seen in a shop. One wall can be blue and the others papered with flowers. The background of a
+wallpaper changes color too, and its pattern stays.
 
 ### Compare whole projects, with a budget
 
@@ -117,7 +124,7 @@ npm start
 ```
 
 1. Open http://localhost:4173 and create a project.
-2. In **Photos**, make a folder for each side of the house and drop your photos in it.
+2. In **Photos**, make a folder for each side of the house, or for each room, and drop your photos in it.
 3. In **Modifier** (edit), open a photo and choose **Détecter les zones** (detect the zones).
 4. Choose a part of the house, then a material. The image is ready in about a minute.
 

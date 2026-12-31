@@ -12,15 +12,14 @@ const isFile = (e: DragEvent) => e.dataTransfer.types.includes('Files')
 
 /** Range la photo dans un dossier, juste avant une autre ou à la fin. Sans dossier : elle redevient à ranger. */
 type Move = (root: string, viewId: string, before?: string) => void
-type Create = (photoIds?: string[]) => void
+type Create = (photoIds?: string[], inside?: boolean) => void
 
 export function House({ project: p, act }: { project: Project; act: Act }) {
   const { uploading, upload } = useUpload(act)
   /** Le dossier qui vient d'être créé attend son nom. */
   const [fresh, setFresh] = useState('')
-  const [over, setOver] = useState(false)
-  const create: Create = async (photoIds = []) => {
-    const next = await act('POST', '/views', { photoIds })
+  const create: Create = async (photoIds = [], inside = false) => {
+    const next = await act('POST', '/views', { photoIds, inside })
     setFresh(next?.views.findLast((v) => !v.loose)?.id ?? '')
   }
   const move: Move = (root, viewId, before) => { if (root !== before) act('PATCH', `/photos/${root}`, { viewId, before }) }
@@ -30,8 +29,11 @@ export function House({ project: p, act }: { project: Project; act: Act }) {
     return (
       <section className="start">
         <h1>Commencez par les photos</h1>
-        <p>Faites un dossier par côté de la maison, et mettez-y les photos prises sous différents angles. Ce que vous changerez sur l'une pourra être repris sur les autres.</p>
-        <button type="button" className="primary" onClick={() => create()}>Créer un premier dossier</button>
+        <p>Faites un dossier par côté de la maison, ou un par pièce, et mettez-y les photos prises sous différents angles. Ce que vous changerez sur l'une pourra être repris sur les autres.</p>
+        <div className="row">
+          <button type="button" className="primary" onClick={() => create()}>Commencer par la façade</button>
+          <button type="button" onClick={() => create([], true)}>Commencer par une pièce</button>
+        </div>
         <Dropzone uploading={uploading} onFiles={add}>
           <Mark built={0} /><strong>Ou déposez toutes les photos ici</strong>, vous les rangerez ensuite. Les meilleures sont prises de face, d'assez loin et par temps couvert.
         </Dropzone>
@@ -46,24 +48,35 @@ export function House({ project: p, act }: { project: Project; act: Act }) {
       <div className="section-head">
         <h1>Les photos</h1>
         <p>{folders.length
-          ? 'Un dossier par côté de la maison, avec les photos prises sous différents angles. Glissez une photo pour la changer de place, cliquez dessus pour la modifier.'
-          : 'Créez un dossier par côté de la maison, puis glissez-y les photos une à une.'}</p>
+          ? 'Un dossier par côté de la maison ou par pièce, avec les photos prises sous différents angles. Glissez une photo pour la changer de place, cliquez dessus pour la modifier.'
+          : 'Créez un dossier par côté de la maison ou par pièce, puis glissez-y les photos une à une.'}</p>
         <div className="row">
           <button type="button" className={folders.length ? '' : 'primary'} onClick={() => create()}>Nouveau dossier</button>
+          <button type="button" onClick={() => create([], true)}>Nouvelle pièce</button>
           <FileButton uploading={uploading} onFiles={add}>Ajouter des photos</FileButton>
         </div>
       </div>
 
       {[...loose, ...folders].map((v) => <Tray key={v.id} project={p} view={v} act={act} fresh={v.id === fresh} move={move} create={create} />)}
 
-      <button
-        type="button" className={`tray new${over ? ' over' : ''}`} onClick={() => create()}
-        onDragOver={(e) => { if (isPhoto(e)) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { if (isPhoto(e)) { e.preventDefault(); setOver(false); create([e.dataTransfer.getData(PHOTO)]) } }}
-      >
-        <strong>Nouveau dossier</strong><span>Vous pouvez y glisser une photo</span>
-      </button>
+      <div className="new-trays">
+        <NewTray name="Nouveau dossier" hint="Un côté de la maison. Vous pouvez y glisser une photo" onCreate={(ids) => create(ids)} />
+        <NewTray name="Nouvelle pièce" hint="Pour ses murs intérieurs. Vous pouvez y glisser une photo" onCreate={(ids) => create(ids, true)} />
+      </div>
     </div>
+  )
+}
+
+function NewTray({ name, hint, onCreate }: { name: string; hint: string; onCreate: (photoIds?: string[]) => void }) {
+  const [over, setOver] = useState(false)
+  return (
+    <button
+      type="button" className={`tray new${over ? ' over' : ''}`} onClick={() => onCreate()}
+      onDragOver={(e) => { if (isPhoto(e)) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { if (isPhoto(e)) { e.preventDefault(); setOver(false); onCreate([e.dataTransfer.getData(PHOTO)]) } }}
+    >
+      <strong>{name}</strong><span>{hint}</span>
+    </button>
   )
 }
 
@@ -103,6 +116,12 @@ function Tray({ project: p, view: v, act, fresh, move, create }: { project: Proj
         <span className="hint">{v.loose ? 'À glisser dans un dossier' : angles.length ? plural(angles.length, 'photo') : 'Vide'}</span>
         {!v.loose && (
           <div className="row">
+            <label className="move"><span>{v.inside ? 'Montre une pièce' : 'Montre un côté de la maison'}</span>
+              <select aria-label={`Ce que montre « ${v.name} »`} value={v.inside ? 'piece' : 'dehors'} onChange={(e) => act('PATCH', path, { inside: e.target.value === 'piece' })}>
+                <option value="dehors">Un côté de la maison</option>
+                <option value="piece">Une pièce</option>
+              </select>
+            </label>
             {v.photoIds.length > 1 && <button type="button" className="quiet" onClick={() => setAssembling(true)}>Assembler plusieurs photos</button>}
             {angles.length
               ? <Remove question="Supprimer, garder les photos" onConfirm={() => act('DELETE', path)}>Supprimer le dossier</Remove>
@@ -125,7 +144,7 @@ function Shot({ project: p, angle: a, act, before, move, create }: { project: Pr
   const others = p.views.filter((v) => !v.loose && v !== a.view)
   const assembled = a.view.assemblies.some((x) => x.picture?.id === a.root)
   const send = (to: string) => {
-    if (to === 'nouveau') create([a.root])
+    if (to === 'nouveau' || to === 'piece') create([a.root], to === 'piece')
     else move(a.root, to === 'sortir' ? '' : to)
   }
   return (
@@ -143,6 +162,7 @@ function Shot({ project: p, angle: a, act, before, move, create }: { project: Pr
             <option value="" disabled hidden>Déplacer vers</option>
             {others.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             <option value="nouveau">Nouveau dossier</option>
+            <option value="piece">Nouvelle pièce</option>
             {!a.view.loose && <option value="sortir">Sortir du dossier</option>}
           </select>
         </label>

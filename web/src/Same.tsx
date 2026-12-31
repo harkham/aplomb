@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { picksIn } from '../../shared/looks.ts'
-import { changesOf, imagesFor, isSame } from '../../shared/same.ts'
-import { angleOf, anglesOf, isBusy, isChanged, layerOf, placeName, rootOf, todayOf, ZONE_INFO, type Angle, type Project } from '../../shared/types.ts'
+import { canCopy, changesOf, imagesFor, isSame } from '../../shared/same.ts'
+import { angleOf, anglesOf, isBusy, isChanged, isMisread, layerOf, placeName, rootOf, todayOf, ZONE_INFO, type Angle, type Project } from '../../shared/types.ts'
 import { montage, useCodex, type Act } from './api.ts'
 import { Dialog, plural } from './ui.tsx'
 
@@ -28,7 +28,7 @@ export function stateOf(p: Project, a: Angle): string {
 }
 
 const siblingsOf = (p: Project, a: Angle) => anglesOf(p, a.view).filter((x) => x.root !== a.root)
-const strangersOf = (p: Project, a: Angle) => p.views.filter((v) => v.id !== a.view.id).flatMap((v) => anglesOf(p, v))
+const strangersOf = (p: Project, a: Angle) => p.views.filter((v) => v.id !== a.view.id && canCopy(a.view, v)).flatMap((v) => anglesOf(p, v))
 
 /** Les photos d'où l'on peut reprendre des changements : celles du dossier, puis les autres. */
 export function sourcesFor(p: Project, to: Angle) {
@@ -153,13 +153,13 @@ export function GiveSame({ project: p, from, act, onClose }: { project: Project;
 /** Pendant qu'Aplomb reprend les changements : où il en est. */
 export function copyStep(p: Project, a: Angle): { label: string; startedAt?: number; expected?: number } {
   const layer = layerOf(a.view, todayOf(a.base))
-  if (!layer?.file) return { label: 'Aplomb repère les mêmes zones sur cette photo', startedAt: layer?.startedAt }
+  if (!layer?.file || isMisread(a.view, layer)) return { label: 'Aplomb repère les mêmes zones sur cette photo', startedAt: layer?.startedAt }
   const busy = p.renders.filter((r) => r.like && isBusy(r.status) && rootOf(r.base) === a.root)
   const placing = a.view.retouches.find((r) => r.like && isBusy(r.status) && rootOf(r.from) === a.root)
   const startedAt = busy.find((r) => r.startedAt)?.startedAt ?? placing?.startedAt ?? (busy.length ? undefined : a.work.copy?.startedAt)
   const looking = a.work.copy?.looking
   // Une simple question, bien plus courte qu'une image.
-  if (!busy.length && looking) return { label: looking.name ? `Aplomb cherche où placer : ${looking.name}` : 'Aplomb reconnaît les bâtiments sur cette photo', startedAt: looking.startedAt, expected: 15 }
+  if (!busy.length && looking) return { label: looking.name ? `Aplomb cherche où placer : ${looking.name}` : `Aplomb reconnaît les ${a.view.inside ? 'murs' : 'bâtiments'} sur cette photo`, startedAt: looking.startedAt, expected: 15 }
   if (!busy.length) return { label: placing?.element ? `Aplomb place : ${placing.element.name}` : 'Aplomb reprend les changements', startedAt }
   return { label: busy.length > 1 ? `Aplomb pose les mêmes matériaux, encore ${busy.length}` : `Aplomb pose le même matériau sur ${ZONE_INFO[busy[0].zone].the}`, startedAt }
 }
@@ -183,7 +183,7 @@ export function CopyNote({ project: p, angle: a, act }: { project: Project; angl
     <div className="caption">
       <div>
         <p><strong>Les changements de l'autre photo sont repris ici.</strong></p>
-        {copy.unsure && <p className="notice">Aplomb n'a pas reconnu tous les bâtiments ({copy.unsure.map((z) => ZONE_INFO[z].name.toLowerCase()).join(', ')}) : ceux-là ont reçu le matériau le plus présent. Vérifiez, et touchez-les sur la photo pour en changer.</p>}
+        {copy.unsure && <p className="notice">Aplomb n'a pas reconnu tous les {a.view.inside ? 'murs' : `bâtiments (${copy.unsure.map((z) => ZONE_INFO[z].name.toLowerCase()).join(', ')})`} : ceux-là ont reçu le matériau le plus présent. Vérifiez, et touchez-les sur la photo pour en changer.</p>}
         {copy.skipped.length > 0 && <p className="hint">Pas visible sur cette photo : {copy.skipped.join(', ').toLowerCase()}.</p>}
       </div>
       <div className="row">
