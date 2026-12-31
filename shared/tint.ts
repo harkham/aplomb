@@ -1,4 +1,4 @@
-import { isPaint, zoneCode, type Part, type Tint, type Zone } from './types.ts'
+import { isIndoor, isPaint, zoneCode, type Part, type Tint, type Zone } from './types.ts'
 
 /** Change la teinte d'une partie de la photo sans Codex. Le même calcul sert à l'aperçu (navigateur) et à l'image finale (serveur). */
 
@@ -120,7 +120,7 @@ function indoors(color: (i: number) => Rgb, n: number) {
  * Un papier peint ou un lambris est posé dans la pièce : seule la couleur de son fond change, ses motifs restent. Sur un mur nu ou
  * peint, au contraire, la peinture couvre tout.
  */
-export const isLaid = ({ zone, material }: Pick<Part, 'zone' | 'material'>) => zone === 'interieur' && !isPaint(material)
+export const isLaid = ({ zone, material }: Pick<Part, 'zone' | 'material'>) => (zone === 'interieur' || zone === 'plafond') && !isPaint(material)
 
 /** Seulement quelques pans de la zone. `ids` : le pan de chaque pixel. */
 export interface Only {
@@ -158,7 +158,7 @@ function decide(px: Pixels, all: Uint8Array, width: number, height: number, zone
   const strength = new Uint8Array(n)
   // La lumière se lit sur tous les murs, même si un seul se repeint.
   const keep = KEEP[zone]
-  const light = zone === 'interieur' ? indoors(color, n) : exposure(color, all)
+  const light = isIndoor(zone) ? indoors(color, n) : exposure(color, all)
   const codes = only ? all.map((c, i) => (c === code && !only.pans.includes(only.ids[i]) ? 0 : c)) : all
 
   if (zone !== 'menuiserie') {
@@ -268,10 +268,14 @@ const FEEL: Record<Exclude<Zone, 'menuiserie'>, { near: number; far: number; lea
   sol: { near: 0.12, far: 0.35, least: 0.4 },
   // Une peinture couvre tout : taches, raccords, et l'ancienne couleur, qui ressortirait dans l'ombre.
   interieur: { near: 0, far: 1, least: 1 },
+  plafond: { near: 0, far: 1, least: 1 },
+  // Un parquet se teinte : ses veines et ses joints restent. Une poignée de porte prend un peu moins la peinture que le bois.
+  plancher: { near: 0.14, far: 0.4, least: 0.6 },
+  boiserie: { near: 0.2, far: 0.6, least: 0.8 },
 }
 const LAID = { near: 0.1, far: 0.28, least: 0.1 }
 /** Ce qu'on garde des nuances d'origine. Une peinture couvre d'une seule couleur, un enduit reste nuancé. */
-const KEEP: Record<Zone, number> = { mur: 0.75, soubassement: 0.75, toit: 0.6, menuiserie: 0.15, sol: 0.6, interieur: 0.03 }
+const KEEP: Record<Zone, number> = { mur: 0.75, soubassement: 0.75, toit: 0.6, menuiserie: 0.15, sol: 0.6, interieur: 0.03, plafond: 0.03, plancher: 0.6, boiserie: 0.1 }
 
 /** Repeint `data`, une copie de l'image d'où vient `coat`. */
 export function repaint({ data, channels }: Pixels, { zone, from, strength, light, keep }: Coat, to: string) {

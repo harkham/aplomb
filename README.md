@@ -49,7 +49,7 @@ upright, like a wall checked with a plumb line.
 
 ### Change one part, keep the rest of the photo
 
-Pick a wall, the roof, the shutters or the ground, then one of the 41 finishes of the catalog, or a photo of a product you
+Pick a wall, the roof, the shutters or the ground, then one of the 51 finishes of the catalog, or a photo of a product you
 have seen. Only that part changes: everywhere else, your photo stays as it is. Once a finish exists, it combines
 with the others instantly. The color chart repaints a wall or shutters right away, without using your ChatGPT quota.
 
@@ -60,9 +60,9 @@ What you did on one photo can be repeated on another photo of the same side of t
 
 ### Paint and paper a room
 
-Make a folder for a room, and Aplomb finds its walls behind the furniture, the frames and the curtains. Paint them in any
-color right away, without using your quota, or try a wallpaper, wood panelling, lime plaster or tiles: from the catalog, or
-from the photo of a roll seen in a shop. One wall can be blue and the others papered with flowers. The background of a
+Make a folder for a room, and Aplomb finds its walls, its ceiling, its floor and its doors behind the furniture. Paint them in
+any color right away, without using your quota, and compare up to four colors side by side. Or try a wallpaper, wood panelling,
+tiles or a parquet floor: from the catalog, or from the photo of a product seen in a shop. One wall can be blue and the others papered with flowers. The background of a
 wallpaper changes color too, and its pattern stays.
 
 ### Compare whole projects, with a budget
@@ -84,7 +84,8 @@ then the door or window is built into the wall with its lintel, its surround and
 ![The 3D view: a stone house with a red door, and its barn clad in larch.](docs/3d.jpg)
 
 This is an early feature. When a project has a 3D model, you turn around the house and change a material once for every
-angle, with no waiting and no quota. The model does not build itself yet: its measurements are written in a file, and
+angle, with no waiting and no quota. The budget is measured on the model, hidden slopes included, and your choices can then be
+taken to the real photos. The model does not build itself yet: its measurements are written in a file, and
 [an example](examples/maison-3d.ts) is included.
 
 ### Prepare the file for the town hall

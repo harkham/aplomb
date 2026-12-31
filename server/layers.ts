@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import sharp from 'sharp'
-import { CODE_STEP, partsOf, ZONES, zoneCode, type Layer, type Look, type Picture, type Placement, type Project, type View, type Zone } from '../shared/types.ts'
+import { codeFrom, partsOf, ZONES, zoneCode, type Layer, type Look, type Picture, type Placement, type Project, type View, type Zone } from '../shared/types.ts'
 import { carry, tidy } from '../shared/looks.ts'
 import { codeOf, fromPixels, group, isNumbered, label, level, listPans, originsOf, toPixels, type Pans } from '../shared/pans.ts'
 import { around, widen, type Box, type Quad } from '../shared/plan.ts'
@@ -21,7 +21,7 @@ type Rgb = readonly [number, number, number]
 /**
  * Les couleurs demandées à Codex : une par mur et une par toiture, sinon deux bâtiments qui se touchent ne feraient qu'une tache.
  * Les prompts les nomment (`SEGMENT_COLORS`) : changer les deux ensemble. Aucune n'est la version sombre d'une autre, car
- * c'est ce que donne un bord flou contre du noir. Dans une pièce, seules celles des murs servent.
+ * c'est ce que donne un bord flou contre du noir. Dans une pièce, certaines veulent dire autre chose : voir `INDOORS`.
  */
 const PALETTE: { zone: Zone; rgb: Rgb }[] = [
   { zone: 'mur', rgb: [255, 0, 0] },
@@ -38,8 +38,14 @@ const PALETTE: { zone: Zone; rgb: Rgb }[] = [
   // Le bas de mur ne se devine pas : il se dessine, ou se reprend d'une autre photo.
   { zone: 'soubassement', rgb: [255, 255, 255] },
 ]
-/** Les mêmes places dans la liste : une couleur laissée telle quelle se retrouve par son rang. */
-const paletteOf = (room?: boolean): typeof PALETTE => (room ? PALETTE.flatMap((c) => (c.zone === 'mur' ? [{ ...c, zone: 'interieur' as const }] : [])) : PALETTE)
+/** Les couleurs d'une pièce : les cinq des murs, le premier bleu, le vert et le jaune. */
+const INDOORS: Partial<Record<Zone, Zone>> = { mur: 'interieur', toit: 'plafond', menuiserie: 'boiserie', sol: 'plancher' }
+const ROOM_PALETTE = PALETTE.flatMap((c, i) => {
+  const zone = INDOORS[c.zone]
+  return zone && (zone === 'interieur' || PALETTE.findIndex((x) => x.zone === c.zone) === i) ? [{ ...c, zone }] : []
+})
+/** Une couleur laissée telle quelle se retrouve par son rang. */
+const paletteOf = (room?: boolean): typeof PALETTE => (room ? ROOM_PALETTE : PALETTE)
 /** Au-delà de cet écart, la couleur n'est aucune des nôtres : c'est un bord flou, ses voisins décideront. */
 const DOUBT = 75
 
@@ -47,6 +53,8 @@ const DOUBT = 75
 const REACH = 0.1
 /** Dans une pièce, un canapé ou une armoire en cache une bien plus grande part, et chaque mur a déjà sa couleur. */
 const ROOM_REACH = 0.5
+/** Chaque porte et chaque volet est à part. Un sol ou un plafond n'en font qu'un, même coupés en deux par un meuble. */
+const reachOf = (zone: Zone, room: boolean) => (zone === 'menuiserie' || zone === 'boiserie' ? 0 : zone === 'plafond' || zone === 'plancher' ? 2 : room ? ROOM_REACH : REACH)
 
 /** Transforme l'image en aplats de couleur produite par Codex en pans propres. `off` : les couleurs à laisser telles quelles. `room` : une pièce. */
 export async function pansFromSegments(image: Buffer, { width, height }: Size, { base = false, off = [], room = false }: { base?: boolean; off?: number[]; room?: boolean } = {}): Promise<Pans> {
@@ -74,7 +82,7 @@ export async function pansFromSegments(image: Buffer, { width, height }: Size, {
   const grown = grow(keys, w, h, Math.max(1, Math.round(w / 480)))
   const zoneOf = (key: number) => palette[key - 1].zone
   // Codex donne parfois la même couleur à deux bâtiments accolés : leur hauteur les distingue.
-  const small = level(group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => (zoneOf(key) === 'menuiserie' ? 0 : w * (room ? ROOM_REACH : REACH)), (key) => off.includes(key - 1)))
+  const small = level(group(grown, { width: w, height: h }, (key) => zoneCode(zoneOf(key)), (key) => w * reachOf(zoneOf(key), room), (key) => off.includes(key - 1)))
   const ids = new Uint8Array(width * height)
   for (let y = 0; y < height; y++) {
     const row = Math.min(h - 1, Math.floor(((y + 0.5) * h) / height)) * w
@@ -166,7 +174,7 @@ function grow(codes: Codes, w: number, h: number, steps: number): Codes {
 /** Endroit marqué dans l'interface, à la taille de l'image de travail. */
 async function codesFromUpload(input: Buffer, size: Size): Promise<Codes> {
   const { data } = await sharp(input).removeAlpha().extractChannel(0).resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer({ resolveWithObject: true })
-  return Uint8Array.from(data, (v) => Math.min(ZONES.length, Math.round(v / CODE_STEP)))
+  return Uint8Array.from(data, (v) => Math.min(ZONES.length, codeFrom(v)))
 }
 
 export async function writeLayer(projectId: string, pans: Pans): Promise<Pick<Layer, 'file' | 'shares' | 'left' | 'pans'>> {
@@ -204,7 +212,7 @@ export async function readPans(input: string | Buffer, { width, height }: Size):
 /** Seulement les zones à changer : c'est tout ce qu'il faut pour poser un matériau ou mesurer. */
 export async function readCodes(projectId: string, file: string, size: Size): Promise<Codes> {
   const data = await sharp(filePath(projectId, file)).extractChannel(0).resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' }).raw().toBuffer()
-  return data.map((v) => Math.round(v / CODE_STEP))
+  return data.map(codeFrom)
 }
 
 /** Le pan de chaque pixel. Seulement pour un calque qui a la liste de ses pans : ceux d'avant ne les numérotaient pas. */

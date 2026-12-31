@@ -145,7 +145,7 @@ export function GiveSame({ project: p, from, act, onClose }: { project: Project;
         </details>
       )}
       {chosen.length > 0 && <Cost images={targets.reduce((n, a) => n + imagesFor(p, from, a), 0)} />}
-      {replaced > 0 && <p className="notice">{replaced > 1 ? `${replaced} photos ont déjà des changements : ils seront remplacés.` : 'Une photo a déjà des changements : ils seront remplacés.'} Vous pourrez revenir en arrière sur chacune.</p>}
+      {replaced > 0 && <p className="notice">{from.view.inside ? 'Ce qui touche aux mêmes parties de la pièce sera remplacé.' : replaced > 1 ? `${replaced} photos ont déjà des changements : ils seront remplacés.` : 'Une photo a déjà des changements : ils seront remplacés.'} Vous pourrez revenir en arrière sur chacune.</p>}
     </Dialog>
   )
 }
@@ -153,7 +153,7 @@ export function GiveSame({ project: p, from, act, onClose }: { project: Project;
 /** Pendant qu'Aplomb reprend les changements : où il en est. */
 export function copyStep(p: Project, a: Angle): { label: string; startedAt?: number; expected?: number } {
   const layer = layerOf(a.view, todayOf(a.base))
-  if (!layer?.file || isMisread(a.view, layer)) return { label: 'Aplomb repère les mêmes zones sur cette photo', startedAt: layer?.startedAt }
+  if (!layer?.file || isMisread(a.view, layer) || isBusy(layer.status)) return { label: 'Aplomb repère les mêmes zones sur cette photo', startedAt: layer?.startedAt }
   const busy = p.renders.filter((r) => r.like && isBusy(r.status) && rootOf(r.base) === a.root)
   const placing = a.view.retouches.find((r) => r.like && isBusy(r.status) && rootOf(r.from) === a.root)
   const startedAt = busy.find((r) => r.startedAt)?.startedAt ?? placing?.startedAt ?? (busy.length ? undefined : a.work.copy?.startedAt)

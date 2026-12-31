@@ -4,9 +4,10 @@ import path from 'node:path'
 import { isUnnamed } from '../shared/catalog.ts'
 import { finishOf, put, swapPick } from '../shared/looks.ts'
 import { isClean, type Box, type Quad } from '../shared/plan.ts'
-import { changesOf, mostSeen, sameElement, sameRender } from '../shared/same.ts'
+import { complete } from '../shared/pans.ts'
+import { changesOf, mostSeen, needsRest, sameElement, sameRender } from '../shared/same.ts'
 import {
-  angleOf, anglesOf, isBusy, isDated, isMisread, layerOf, pansOf, retouchName, rootOf, todayOf, ZONE_INFO, ZONES,
+  angleOf, anglesOf, isBusy, isDated, isMisread, lacksRest, layerOf, pansOf, retouchName, ROOM, rootOf, todayOf, ZONE_INFO, zoneCode, ZONES,
   type Angle, type Assembly, type Copy, type Layer, type Look, type Material, type Part, type Picture, type Placement, type Project, type Render, type Retouch, type Status, type View, type Zone,
 } from '../shared/types.ts'
 import { askCodex, NoAnswer } from './codex.ts'
@@ -152,11 +153,14 @@ function checkedNear({ view, root }: Angle, p: Project): Angle | undefined {
   return anglesOf(p, view).filter((a) => a.root !== root && age(a) && layerOf(a.view, a.base)?.file && !isMisread(view, layerOf(a.view, a.base))).sort((a, b) => age(b) - age(a))[0]
 }
 
-/** Repère les zones d'une photo, en suivant les choix faits à la main sur une autre du même dossier. */
-export const detectZones = (p: Project, angle: Angle) => detectLayer(p, angle, checkedNear(angle, p))
+/** Repère les zones d'une photo, en suivant les choix faits à la main sur une autre du même dossier. `rest` : voir `detectLayer`. */
+export const detectZones = (p: Project, angle: Angle, rest = false) => detectLayer(p, angle, checkedNear(angle, p), rest)
 
-/** Demande à Codex de repérer les zones d'une photo. `like` : une autre photo, dont il doit suivre les choix. */
-export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'base'>, like?: Angle): Promise<void> {
+/**
+ * Demande à Codex de repérer les zones d'une photo. `like` : une autre photo, dont il doit suivre les choix. `rest` : garder les murs
+ * déjà connus d'une pièce, tels qu'ils ont été corrigés, et n'ajouter que son plafond, son sol et ses portes.
+ */
+export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'base'>, like?: Angle, rest = false): Promise<void> {
   const target = layerIn(view, base)
   if (isBusy(target.status)) return finished(target.id)
   return start(p, target.id, target, (signal, onStart) =>
@@ -168,10 +172,12 @@ export function detectLayer(p: Project, { view, base }: Pick<Angle, 'view' | 'ba
         images.push(await shrinkFor(filePath(p.id, like!.base.file), path.join(dir, 'autre-angle.jpg'), PHOTO_SIDE))
         images.push(await shrinkFor(model.image, path.join(dir, 'autre-angle-zones.png'), PHOTO_SIDE))
       }
-      const { image, text } = await askCodex({ prompt: model ? segmentLikePrompt(model.base, view.inside) : segmentPrompt(view.inside), images, schema: ASSEMBLE_SCHEMA, signal, onStart })
-      const next = await writeLayer(p.id, await pansFromSegments(needImage(image, text), base, { ...model, room: view.inside }))
+      const { image, text } = await askCodex({ prompt: model ? segmentLikePrompt(model.base, view.inside, lacksRest(view, layer)) : segmentPrompt(view.inside), images, schema: ASSEMBLE_SCHEMA, signal, onStart })
+      const found = await pansFromSegments(needImage(image, text), base, { ...model, room: view.inside })
+      const kept = rest && target.file ? await readPans(filePath(p.id, target.file), base) : undefined
+      const next = await writeLayer(p.id, kept ? complete(kept, found, ROOM.filter((z) => z !== 'interieur').map(zoneCode)) : found)
       if (signal.aborted) return dropFile(p, next.file)
-      await replaceLayer(p, target, { ...next, checked: undefined })
+      await replaceLayer(p, target, { ...next, whole: view.inside, ...(!kept && { checked: undefined }) })
     }),
   )
 }
@@ -424,6 +430,7 @@ export function copyChanges(p: Project, from: string, to: string) {
     const base = todayOf(here().base)
     const known = layerOf(here().view, base)
     if (!known?.file || isMisread(here().view, known)) await detectLayer(p, { view: here().view, base }, source)
+    else if (needsRest(here().view, known, parts)) await detectLayer(p, { view: here().view, base }, source, true)
     const layer = layerOf(here().view, base)
     if (!layer?.file) throw new Error(layer?.error ?? "Les zones de cette photo n'ont pas pu être repérées.")
 
@@ -453,7 +460,13 @@ export function copyChanges(p: Project, from: string, to: string) {
       return id
     }
     const finish = (x?: Part) => ({ pick: x?.render && renderFor(x.render), tint: x?.tint })
-    let look: Look = { picks: {} }
+    const before = workOf(here().view, to)
+    // Dans une pièce, reprendre la couleur des murs ne doit pas enlever le parquet posé ici.
+    const other = (zone: string) => !parts.some((x) => x.zone === zone)
+    const only = <T,>(x?: Record<string, T>) => Object.fromEntries(Object.entries(x ?? {}).filter(([zone]) => other(zone)))
+    let look: Look = here().view.inside
+      ? { picks: only(before.picks), tints: only(before.tints), own: Object.fromEntries(Object.entries(before.own ?? {}).filter(([, o]) => other(o.zone))) }
+      : { picks: {} }
     for (const zone of zones) {
       const mine = parts.filter((x) => x.zone === zone)
       if (!mixed.includes(zone)) {

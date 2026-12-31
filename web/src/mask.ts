@@ -1,6 +1,6 @@
 import { fromPixels, toPixels, type Pans } from '../../shared/pans.ts'
 import type { Box, Point } from '../../shared/plan.ts'
-import { CODE_STEP } from '../../shared/types.ts'
+import { codeFrom } from '../../shared/types.ts'
 
 /** Un calque en mémoire : pour chaque pixel, le code de sa zone. 0 : on n'y touche pas. */
 export type Codes = Uint8Array
@@ -15,7 +15,7 @@ export async function loadCodes(url: string, width: number, height: number): Pro
   ctx.drawImage(img, 0, 0, width, height)
   const { data } = ctx.getImageData(0, 0, width, height)
   const codes = new Uint8Array(width * height)
-  for (let i = 0; i < codes.length; i++) codes[i] = Math.round(data[i * 4] / CODE_STEP)
+  for (let i = 0; i < codes.length; i++) codes[i] = codeFrom(data[i * 4])
   return codes
 }
 

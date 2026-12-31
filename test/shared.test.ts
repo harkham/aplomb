@@ -14,7 +14,7 @@ import { canCopy, imagesFor } from '../shared/same.ts'
 import { markOf } from '../shared/spot.ts'
 import { coat, repaint } from '../shared/tint.ts'
 import {
-  areaOf, CODE_STEP, isMisread, mainAngles, partName, partsOf, sidesOf, whereOf, zoneCode, ZONES,
+  areaOf, CODE_STEP, codeFrom, isIndoor, isMisread, mainAngles, OUTSIDE, partName, partsOf, shadeOf, sidesOf, whereOf, zoneCode, ZONES,
   type Angle, type Layer, type Look, type Material, type Pan, type Picture, type Project, type Scene, type View, type Zone,
 } from '../shared/types.ts'
 import { facesOf } from '../shared/variants.ts'
@@ -27,7 +27,7 @@ test('every finish of the catalogue has its sample, and a scale for the 3D view'
     assert.ok(fs.existsSync(new URL(`../web/public/catalogue/${id}.jpg`, import.meta.url)), `${id}.jpg is missing`)
     if (surface === 'element') assert.ok(size && size.w > 0 && size.h > 0, `${id} has no size`)
     // The 3D view only shows the outside.
-    else if (surface !== 'interieur') assert.ok(SAMPLE_WIDTH[id] > 0, `${id} has no scale`)
+    else if (!isIndoor(surface)) assert.ok(SAMPLE_WIDTH[id] > 0, `${id} has no scale`)
   }
 })
 
@@ -298,7 +298,10 @@ test('a room is changed like a side of the house, but stays out of what concerns
 })
 
 test('inside, a colour alone is a paint, and wallpaper has its own price', () => {
-  assert.ok(ZONES.length * CODE_STEP <= 255, 'the code of a zone fits in one byte')
+  const codes = [0, ...ZONES.map(zoneCode)]
+  assert.deepEqual(codes.map(shadeOf).map(codeFrom), codes, 'each zone has its own shade in the file')
+  assert.deepEqual([...new Set(codes.map(shadeOf))].filter((v) => v >= 0 && v <= 255).length, codes.length, 'and it fits in one byte')
+  assert.deepEqual(OUTSIDE.map((z) => shadeOf(zoneCode(z))), [40, 80, 120, 160, 200], 'zones already saved keep theirs')
   assert.equal(partName('interieur', undefined, { to: '#8ba5b3', name: 'bleu gris' }), 'Peinture bleu gris')
   assert.equal(partName('interieur', { name: 'Papier peint à fleurs, rose' } as Material, { to: '#8ba5b3', name: 'bleu gris' }), 'Papier peint à fleurs, teinte bleu gris')
   assert.deepEqual(costOf(30, { zone: 'interieur', name: 'Peinture bleu gris' }), { low: 600, high: 1500 })

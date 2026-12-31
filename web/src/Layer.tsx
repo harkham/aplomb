@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { codeOf, type Pans } from '../../shared/pans.ts'
-import { anglesOf, areaOf, isBusy, isMisread, layerOf, roundArea, ZONE_INFO, zoneCode, ZONES, zonesIn, type Angle, type Layer, type Picture, type Project, type Scale, type View, type Zone } from '../../shared/types.ts'
+import { anglesOf, areaOf, isBusy, isMisread, lacksRest, layerOf, roundArea, ZONE_INFO, zoneCode, ZONES, zonesIn, type Angle, type Layer, type Picture, type Project, type Scale, type View, type Zone } from '../../shared/types.ts'
 import { src, type Act } from './api.ts'
 import { Still } from './Compare.tsx'
 import { loadPans, panAt, tint, toPng } from './mask.ts'
@@ -95,9 +95,10 @@ export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone, 
   const choices = (
     <div className="pan-bar">
       <div className="pan-choice" ref={bar} aria-live="polite">{now === undefined
-        ? <p>{missed ? 'Aplomb ne connaît rien à cet endroit. Pour l’ajouter, utilisez « Dessiner ».' : `${view.inside ? 'Touchez un mur pour dire s’il change ou s’il reste tel quel.' : 'Touchez un mur, un toit ou une porte pour dire ce que c’est, ou pour le laisser tel quel.'} Ce qui est hachuré ne changera pas.`}</p>
-        : <><p><strong>{now ? ZONE_INFO[ZONES[now - 1]].name : 'Laissé tel quel'}</strong>{!now ? 'Cette partie gardera son aspect d’aujourd’hui.' : view.inside ? 'Ce mur recevra la couleur ou le papier peint choisi.' : 'Cette partie recevra le matériau choisi.'}</p><Paints paints={paintsIn(view)} erase={LEAVE} value={now} onPick={choose} />{!!now && <button type="button" className="quiet" onClick={() => onMaterial(ZONES[now - 1], chosen)}>{view.inside ? 'Choisir sa couleur' : 'Choisir son matériau'}</button>}</>}</div>
+        ? <p>{missed ? 'Aplomb ne connaît rien à cet endroit. Pour l’ajouter, utilisez « Dessiner ».' : `${view.inside ? 'Touchez un mur, le plafond, le sol ou une porte pour dire ce que c’est, ou pour le laisser tel quel.' : 'Touchez un mur, un toit ou une porte pour dire ce que c’est, ou pour le laisser tel quel.'} Ce qui est hachuré ne changera pas.`}</p>
+        : <><p><strong>{now ? ZONE_INFO[ZONES[now - 1]].name : 'Laissé tel quel'}</strong>{!now ? 'Cette partie gardera son aspect d’aujourd’hui.' : view.inside ? 'Cette partie recevra la couleur ou le matériau choisi.' : 'Cette partie recevra le matériau choisi.'}</p><Paints paints={paintsIn(view)} erase={LEAVE} value={now} onPick={choose} />{!!now && <button type="button" className="quiet" onClick={() => onMaterial(ZONES[now - 1], chosen)}>{view.inside ? 'Choisir sa couleur' : 'Choisir son matériau'}</button>}</>}</div>
       <button type="button" className="primary" onClick={onDone}>C'est bon</button>
+      {lacksRest(view, layer) && <FindRest angle={angle} act={act} />}
       <div className="row">
         <button type="button" onClick={() => edit('couper')}>Séparer en deux</button>
         <button type="button" onClick={() => edit('contour')}>Dessiner</button>
@@ -116,7 +117,7 @@ export function ZoneMap({ project: p, angle, act, corner, side, onEdit, onDone, 
         onTap={(e) => { const id = under(e, 10); setMissed(!!pans && !id); setChosen(id === chosen ? 0 : id) }} onHover={(e) => setPointed(e ? under(e, 0) : 0)}
         over={<canvas ref={canvas} className="tint" width={base.width} height={base.height} aria-hidden="true" />}
       >
-        <span className="tag left">{failed ? 'Les zones ne se chargent pas' : !pans ? 'Chargement des zones' : view.inside ? 'Touchez un mur' : 'Touchez une partie de la maison'}</span>
+        <span className="tag left">{failed ? 'Les zones ne se chargent pas' : !pans ? 'Chargement des zones' : view.inside ? 'Touchez une partie de la pièce' : 'Touchez une partie de la maison'}</span>
       </Still>
       {side === 'under' ? choices : side && createPortal(choices, side)}
     </>
@@ -180,6 +181,16 @@ function IsRoom({ project: p, angle: { view, root }, act }: { project: Project; 
   return <button type="button" className="quiet" onClick={change}>{view.loose || view.photoIds.length < 2 ? "C'est une photo d'intérieur" : "Ce sont des photos d'intérieur"}</button>
 }
 
+/** Une pièce d'avant la 0.10 : ses murs sont connus, et peut-être corrigés à la main. On n'y ajoute que ce qui manque. */
+export function FindRest({ angle, act }: { angle: Angle; act: Act }) {
+  return (
+    <div className="notice">
+      <p>Seuls les murs ont été repérés sur cette photo. Aplomb peut y ajouter le plafond, le sol, les portes et les plinthes. Il faut une image, et vos murs ne bougent pas.</p>
+      <button type="button" onClick={() => act('POST', `/photos/${angle.root}/layer/detect?reste=1`)}>Repérer le reste de la pièce</button>
+    </div>
+  )
+}
+
 /** Avant de changer quoi que ce soit : dire où sont les murs, le toit, les ouvertures et le sol. */
 export function DetectCard({ project: p, angle, act, main, onDraw }: { project: Project; angle: Angle; act: Act; main: boolean; onDraw: () => void }) {
   const layer = layerOf(angle.view, angle.base)
@@ -194,10 +205,10 @@ export function DetectCard({ project: p, angle, act, main, onDraw }: { project: 
   if (!main) return <p className="hint">Pour y faire autre chose, commencez par <button type="button" className="quiet" onClick={detect}>détecter les zones</button></p>
   return (
     <section className="card">
-      <h2>{inside ? 'Détecter les murs' : 'Détecter les zones'}</h2>
-      {layer?.status === 'error' ? <p className="error">{layer.error}</p> : <p>{misread && `Cette photo a été regardée comme si elle était prise ${inside ? 'du dehors' : 'dans une pièce'} : c'est à refaire. `}{inside ? 'Aplomb repère chaque mur de la pièce, et laisse le plafond, le sol, les portes, les meubles et les cadres.' : 'Aplomb repère chaque mur, chaque toit, les portes et volets, et le sol.'} {guided ? 'Il suivra vos choix sur les autres photos de ce dossier : ce que vous y avez laissé tel quel le restera ici.' : 'Vous direz ensuite lesquels changent, en les touchant.'}</p>}
+      <h2>Détecter les zones</h2>
+      {layer?.status === 'error' ? <p className="error">{layer.error}</p> : <p>{misread && `Cette photo a été regardée comme si elle était prise ${inside ? 'du dehors' : 'dans une pièce'} : c'est à refaire. `}{inside ? 'Aplomb repère chaque mur, le plafond, le sol, les portes et les plinthes, et laisse les fenêtres, les meubles et les cadres.' : 'Aplomb repère chaque mur, chaque toit, les portes et volets, et le sol.'} {guided ? 'Il suivra vos choix sur les autres photos de ce dossier : ce que vous y avez laissé tel quel le restera ici.' : 'Vous direz ensuite lesquels changent, en les touchant.'}</p>}
       <div className="row">
-        <button type="button" className="primary" onClick={detect}>{layer?.status === 'error' ? 'Relancer' : inside ? 'Détecter les murs' : 'Détecter les zones'}</button>
+        <button type="button" className="primary" onClick={detect}>{layer?.status === 'error' ? 'Relancer' : 'Détecter les zones'}</button>
         <button type="button" className="quiet" onClick={onDraw}>Les dessiner moi-même</button>
         <IsRoom project={p} angle={angle} act={act} />
       </div>

@@ -70,6 +70,20 @@ export const CATALOG: CatalogItem[] = [
     ['chaux-lissee', 'Enduit à la chaux lissé, sable', 'Enduit à la chaux lissé à la lisseuse, ton sable, légers nuages, sans relief.'],
     ['carrelage-metro', 'Carrelage métro, blanc', 'Petits carreaux blancs brillants biseautés, 7,5 x 15 cm, posés en quinconce, joints gris clair.'],
   ]),
+  ...list('plancher', [
+    ['parquet-chene', 'Parquet chêne naturel', 'Parquet en lames de chêne naturel mat, largeur environ 14 cm, posé à l’anglaise.'],
+    ['parquet-chevron', 'Parquet à chevrons, chêne', 'Parquet de chêne ciré posé à chevrons, bâtons de 9 x 60 cm.'],
+    ['parquet-blanchi', 'Parquet chêne blanchi', 'Larges lames de chêne blanchi mat, largeur environ 19 cm.'],
+    ['stratifie-gris', 'Sol stratifié, bois grisé', 'Lames imitation bois grisé, largeur environ 19 cm, aspect mat.'],
+    ['tomettes', 'Tomettes en terre cuite', 'Tomettes hexagonales en terre cuite, 17 cm, rouge orangé nuancé, joints clairs.'],
+    ['carreaux-ciment', 'Carreaux de ciment, gris et blanc', 'Carreaux de ciment 20 x 20 cm à motif géométrique gris et blanc, mats.'],
+    ['carrelage-gris', 'Carrelage grand format, gris clair', 'Carreaux de grès cérame gris clair mat, 60 x 60 cm, joints fins ton sur ton.'],
+    ['beton-cire', 'Béton ciré, gris', 'Béton ciré gris moyen satiné, sans joint, légers nuages.'],
+  ]),
+  ...list('boiserie', [
+    ['portes-blanches', 'Peinture satinée, blanc cassé', "Peinture satinée unie, blanc cassé, sur les portes, leurs cadres et les plinthes. Elle cache entièrement l'ancienne couleur et le bois."],
+    ['portes-chene', 'Bois naturel, chêne clair', 'Portes, cadres et plinthes en chêne clair naturel, finition mate.'],
+  ]),
   ...elements([
     ['garage-anthracite', 'Porte de garage sectionnelle, anthracite', 2.4, 2, 'Quatre grands panneaux horizontaux rainurés, gris anthracite mat RAL 7016.'],
     ['garage-bois', 'Porte de garage battante, chêne', 2.4, 2, 'Deux vantaux en lames verticales de chêne naturel, pentures en fer forgé noir.'],
