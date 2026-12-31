@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/harkham/aplomb/compare/v0.7.0...v0.8.0) (2026-12-31)
+
+
+### Features
+
+* **rooms:** paint and paper the walls of a room ([d4a0cce](https://github.com/harkham/aplomb/commit/d4a0cceb72f0ce190e74f4b6f712e810bb7dba1d))
+
 ## [0.7.0](https://github.com/harkham/aplomb/compare/v0.6.0...v0.7.0) (2026-12-29)
 
 
