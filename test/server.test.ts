@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import sharp from 'sharp'
+import { maquette } from '../examples/maison-3d.ts'
 import { describe, outdated } from '../shared/filing.ts'
 import { montage } from '../shared/montage.ts'
 import { codeOf, emptyPans, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
@@ -547,4 +548,53 @@ test('a room gains its ceiling and its floor without losing its walls, and share
   assert.ok(!isSame(p, angleOf(p, a)!, angleOf(p, b)!))
   assert.equal(await copy(a, b), 0)
   assert.deepEqual(Object.entries(angleOf(p, b)!.work.tints!).map(([z, t]) => [z, t!.to]).sort(), [['interieur', '#22384d'], ['plafond', '#cfdbe0'], ['plancher', '#7a5334']])
+})
+
+test('what was chosen in 3D goes to the same buildings on the photos', async () => {
+  await sharp({ create: { width: 900, height: 600, channels: 3, background: '#0a0' } }).png().toFile(path.join(data, 'map.png'))
+  const { id } = await call('POST', '/projects', { name: 'Farm' })
+  const root = (await call('POST', `/projects/${id}/photos`, await photo('a.jpg'))).photos[0].id
+  let p = await call('PUT', `/projects/${id}/maquette`, { ...maquette, looks: {} })
+  const work = () => angleOf(p, root)!.work
+  const send = (views: number, status?: number) => {
+    const form = new FormData()
+    form.set('to', JSON.stringify([root]))
+    for (let i = 0; i < views; i++) form.append('vue', new File([jpg], `${i}.jpg`, { type: 'image/jpeg' }))
+    return call('POST', `/projects/${id}/maquette/photos`, form, status)
+  }
+  const jpg = new Uint8Array(await sharp({ create: { width: 300, height: 200, channels: 3, background: '#888' } }).jpeg().toBuffer())
+  await send(2, 400)
+  p = await call('PATCH', `/projects/${id}/maquette`, { looks: { maison: { toit: { from: 'c:ardoise' } }, grange: { toit: { from: 'c:ardoise', tint: { to: '#7d4636', name: 'rouge vieilli' } }, mur: { tint: { to: '#ece6d8', name: 'blanc cassé' } } } } })
+  await send(2, 400)
+  await call('PUT', `/projects/${id}/photos/${root}/layer`, await twoRoofs(1, 2))
+  await send(0, 400)
+
+  // On this photo the barn is on the left, and its wall is not recognised.
+  answer({ batiments: [{ numero: 1, lettre: 'B' }, { numero: 2, lettre: 'a' }, { numero: 3, lettre: '?' }] })
+  const run = async (views: number) => {
+    const before = callCount()
+    p = await send(views)
+    p = await until(id, (p) => !isBusy(angleOf(p, root)!.work.copy!.status))
+    assert.equal(work().copy!.status, 'done', work().copy!.error)
+    return callCount() - before
+  }
+  assert.equal(await run(2), 2, 'one question, and one image for both roofs')
+  assert.deepEqual([p.materials.map((m) => m.name), p.maquette!.looks.maison.toit!.from], [['Ardoise naturelle'], `m:${p.materials[0].id}`], 'the catalogue finish joins the project')
+  const { view, base } = angleOf(p, root)!
+  assert.deepEqual(partsOf(p, view, base, work()).map((x) => [x.where, x.name]), [['à gauche', 'Ardoise naturelle, teinte rouge vieilli'], ['à droite', 'Ardoise naturelle']])
+  assert.deepEqual(work().copy!.unsure, ['mur'])
+  fs.rmSync(path.join(data, 'answer'))
+
+  // The buildings of a photo are asked once, even if its zones are saved again. One left as it is stays so, and says it.
+  const zones = new FormData()
+  const drawn = Buffer.from(await (await fetch(`${url}/files/${id}/${layersOf(p)[0].file}`)).arrayBuffer())
+  const { data: raw, info } = await sharp(drawn).raw().toBuffer({ resolveWithObject: true })
+  const pans = fromPixels(raw, info.channels, info)
+  pans.off[1] = 1
+  zones.set('calque', new File([new Uint8Array(await sharp(toPixels(pans), { raw: { width: 900, height: 600, channels: 3 } }).png().toBuffer())], 'zones.png'))
+  await call('PUT', `/projects/${id}/photos/${root}/layer`, zones)
+  assert.equal(await run(0), 0)
+  assert.deepEqual(work().copy!.left, ['toit'])
+  p = await call('DELETE', `/projects/${id}/photos/${root}/copy`)
+  assert.equal(work().copy, undefined)
 })

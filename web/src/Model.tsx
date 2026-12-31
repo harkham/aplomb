@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CATALOG } from '../../shared/catalog.ts'
-import { LOOSE, SAMPLE_WIDTH, type Finish, type Finishes, type Patch } from '../../shared/maquette.ts'
+import { areasOf3d, budget3d } from '../../shared/areas3d.ts'
+import { LOOSE, letterOf, SAMPLE_WIDTH, type Finish, type Finishes, type Patch } from '../../shared/maquette.ts'
 import { PAINTS } from '../../shared/paints.ts'
-import { OUTSIDE, surfaceOf, ZONE_INFO, type Project, type Zone } from '../../shared/types.ts'
+import { costText, missingText, totalOf } from '../../shared/prices.ts'
+import { OUTSIDE, roundArea, surfaceOf, ZONE_INFO, type Project, type Zone } from '../../shared/types.ts'
 import { src, type Act } from './api.ts'
 import { type Source } from './skin.ts'
+import { ToPhotos } from './ToPhotos.tsx'
 import { Viewer, type Hit, type Skin, type Slot } from './viewer.ts'
 
 const PARTS: Zone[] = OUTSIDE.filter((z) => z !== 'soubassement')
@@ -39,6 +42,12 @@ function choicesOf(p: Project, zone: Zone): Choice[] {
   return [...mine, ...rest.map((x): Choice => ({ from: `c:${x.id}`, name: x.name, image: `/catalogue/${x.id}.jpg`, whole: whole(x.notes), source: sample(x.id) }))]
 }
 
+/** Un matériau du catalogue essayé ici a pu rejoindre ceux du projet depuis : c'est le même. */
+const chosenOf = (choices: Choice[] | undefined, from?: string) => {
+  const item = from?.startsWith('c:') && CATALOG.find((x) => x.id === from.slice(2))
+  return choices?.find((x) => x.from === from) ?? (item ? choices?.find((x) => x.name === item.name) : undefined)
+}
+
 /** La maison en 3D : on tourne autour, on touche une partie, on change son aspect. Rien ne passe par Codex. */
 export default function Model({ project: p, act }: { project: Project; act: Act }) {
   const m = p.maquette!
@@ -51,6 +60,7 @@ export default function Model({ project: p, act }: { project: Project; act: Act 
   const [before, setBefore] = useState(false)
   const [plants, setPlants] = useState(true)
   const [over, setOver] = useState<Hit | null>(null)
+  const [sharing, setSharing] = useState(false)
   const [state, setState] = useState<'loading' | 'ready' | 'partial' | 'none'>('loading')
 
   const spots = zone === 'sol' ? m.floors.filter((f) => !f.fixed) : m.parts
@@ -85,7 +95,7 @@ export default function Model({ project: p, act }: { project: Project; act: Act 
     const skinOf = ({ target, zone: z, trim }: Slot): Skin | null => {
       const f = before ? undefined : looks[target]?.[z]
       if (!f) return null
-      const choice = choices.get(z)?.find((x) => x.from === f.from)
+      const choice = chosenOf(choices.get(z), f.from)
       if (trim) return choice?.whole ? { source: choice.source, tint: f.tint?.to } : null
       return choice ? { source: choice.source, tint: f.tint?.to } : f.tint ? { tint: f.tint.to } : null
     }
@@ -111,9 +121,12 @@ export default function Model({ project: p, act }: { project: Project; act: Act 
   const now = targets.map((id) => looks[id]?.[zone])
   /** Ce que portent toutes les parties visées, ou null si elles diffèrent. */
   const shared = <T,>(get: (f?: Finish) => T): T | null => (now.every((f) => get(f) === get(now[0])) ? get(now[0]) : null)
-  const from = shared((f) => f?.from ?? '')
+  const from = shared((f) => (f?.from ? chosenOf(choices.get(zone), f.from)?.from ?? f.from : ''))
   const tint = shared((f) => f?.tint?.to ?? '')
   const changed = Object.values(looks).some((x) => Object.keys(x).length > 0)
+  const areas = useMemo(() => areasOf3d(m), [p.id])
+  const lines = useMemo(() => budget3d(p, { ...m, looks }, areas), [p.materials, looks, areas])
+  const total = totalOf(lines)
   const go = (z: Zone) => {
     if ((z === 'sol') !== (zone === 'sol')) setPart(ALL)
     setZone(z)
@@ -143,6 +156,20 @@ export default function Model({ project: p, act }: { project: Project; act: Act 
           {m.cameras.map((c) => <button type="button" key={c.name} onClick={() => viewer.current?.go(c)}>{c.name}</button>)}
           <label><input type="checkbox" checked={plants} onChange={(e) => setPlants(e.target.checked)} />Montrer les plantes</label>
         </div>
+        {changed && (
+          <div className="budget3d">
+            <div>
+              <p className="total">{total ? <>Budget indicatif : {costText(total)}</> : 'Pas encore de prix pour ces choix.'}</p>
+              <details>
+                <summary>Le détail, mesuré sur la maquette</summary>
+                <ul>{lines.map((x) => <li key={`${x.zone} ${x.name}`}><i className="swatch" style={{ background: ZONE_INFO[x.zone].color }} /><span><strong>{x.name}</strong> {x.places.length === (x.zone === 'sol' ? m.floors.filter((f) => !f.fixed) : m.parts).length ? 'partout' : x.places.join(', ')} : environ {roundArea(x.m2)} m²{x.cost && `, ${costText(x.cost)}`}</span></li>)}</ul>
+                {total && total.missing.length > 0 && <p className="hint">{missingText(total.missing)}</p>}
+                <p className="hint">Toutes les faces de chaque bâtiment sont comptées, ouvertures déduites. Prix courants pose comprise, hors échafaudage et dépose.</p>
+              </details>
+            </div>
+            <button type="button" className="primary" onClick={() => setSharing(true)}>Voir sur les photos</button>
+          </div>
+        )}
         <p className="hint">Faites glisser pour tourner, pincez ou utilisez la molette pour zoomer. Touchez un mur, un toit, une porte ou le sol pour le changer.</p>
         <p className="hint">C'est une maquette : elle sert à choisir et à voir l'ensemble. {m.note ?? "Les volumes viennent du relevé laser de l'IGN, les ouvertures de vos photos. L'arrière des bâtiments n'a pas été photographié : ses murs sont montrés sans porte ni fenêtre."}</p>
         {state === 'partial' && <p className="hint">Certaines textures n'ont pas pu être chargées : elles sont remplacées par une couleur unie.</p>}
@@ -175,6 +202,7 @@ export default function Model({ project: p, act }: { project: Project; act: Act 
             ))}
           </div>
         </section>
+        {sharing && <ToPhotos project={p} act={act} guides={() => viewer.current!.guides((id) => letterOf(m, id))} onClose={() => setSharing(false)} onSent={(next) => { setSharing(false); setLooks(next.maquette!.looks) }} />}
         {changed && <button type="button" className="quiet" onClick={() => { setLooks({}); setBefore(false); act('PATCH', '/maquette', { looks: {} }) }}>Tout remettre comme aujourd'hui</button>}
       </aside>
     </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { picksIn } from '../../shared/looks.ts'
+import { MODEL } from '../../shared/maquette.ts'
 import { canCopy, changesOf, imagesFor, isSame } from '../../shared/same.ts'
 import { angleOf, anglesOf, isBusy, isChanged, isMisread, layerOf, placeName, rootOf, todayOf, ZONE_INFO, type Angle, type Project } from '../../shared/types.ts'
 import { montage, useCodex, type Act } from './api.ts'
@@ -47,19 +48,19 @@ export function Changes({ project: p, angle }: { project: Project; angle: Angle 
 }
 
 /** Trois images avancent ensemble, mais une photo jamais repérée passe d'abord par ses zones. */
-function Cost({ images }: { images: number }) {
+export function Cost({ images, most }: { images: number; most?: boolean }) {
   const { info } = useCodex()
   const quota = info?.quota?.[0]
-  if (!images) return <p className="hint">Rien à créer : c'est immédiat.</p>
+  if (!images) return <p className="hint">{most ? 'Aucune image à créer.' : "Rien à créer : c'est immédiat."}</p>
   return (
     <p className={`hint${quota && quota.used >= 80 ? ' high' : ''}`}>
-      {plural(images, 'image')} à créer, en {plural(Math.max(Math.min(images, 2), Math.ceil(images / 3)), 'minute')} environ.{quota && ` Quota ChatGPT utilisé à ${quota.used} %.`}
+      {most && 'Au plus '}{plural(images, 'image')} à créer, en {plural(Math.max(Math.min(images, 2), Math.ceil(images / 3)), 'minute')} environ.{quota && ` Quota ChatGPT utilisé à ${quota.used} %.`}
     </p>
   )
 }
 
 /** Des photos à choisir, une seule ou plusieurs. */
-function Pick({ project: p, angles, chosen, onToggle, note }: { project: Project; angles: Angle[]; chosen: string[]; onToggle: (root: string) => void; note?: (a: Angle) => string }) {
+export function Pick({ project: p, angles, chosen, onToggle, note }: { project: Project; angles: Angle[]; chosen: string[]; onToggle: (root: string) => void; note?: (a: Angle) => string }) {
   return (
     <ul className="thumbs pick">
       {angles.map((a) => {
@@ -169,11 +170,18 @@ export function CopyNote({ project: p, angle: a, act }: { project: Project; angl
   const { copy } = a.work
   if (!copy || isBusy(copy.status)) return null
   const undo = () => act('DELETE', `/photos/${a.root}/copy`)
+  const model = copy.from === MODEL
+  const again = () => {
+    if (!model) return act('POST', `/photos/${copy.from}/copy`, { to: [a.root] })
+    const form = new FormData()
+    form.append('to', JSON.stringify([a.root]))
+    return act('POST', '/maquette/photos', form)
+  }
   if (copy.status === 'error') {
     return (
       <div className="error">
         <p>{copy.before ? 'Il manque une partie des changements.' : "Les changements n'ont pas été repris."} {copy.error}</p>
-        {angleOf(p, copy.from) && <button type="button" onClick={() => act('POST', `/photos/${copy.from}/copy`, { to: [a.root] })}>Relancer</button>}
+        {(model || angleOf(p, copy.from)) && <button type="button" onClick={again}>Relancer</button>}
         {copy.before && <button type="button" className="quiet" onClick={() => act('POST', `/photos/${a.root}/copy/seen`)}>Garder ainsi</button>}
         <button type="button" className="quiet" onClick={undo}>{copy.before ? 'Revenir comme avant' : 'Retirer'}</button>
       </div>
@@ -182,8 +190,9 @@ export function CopyNote({ project: p, angle: a, act }: { project: Project; angl
   return (
     <div className="caption">
       <div>
-        <p><strong>Les changements de l'autre photo sont repris ici.</strong></p>
-        {copy.unsure && <p className="notice">Aplomb n'a pas reconnu tous les {a.view.inside ? 'murs' : `bâtiments (${copy.unsure.map((z) => ZONE_INFO[z].name.toLowerCase()).join(', ')})`} : ceux-là ont reçu le matériau le plus présent. Vérifiez, et touchez-les sur la photo pour en changer.</p>}
+        <p><strong>{model ? 'Vos choix de la vue 3D sont repris ici.' : "Les changements de l'autre photo sont repris ici."}</strong></p>
+        {copy.unsure && <p className="notice">Aplomb n'a pas reconnu {a.view.inside ? 'toute la pièce' : 'tous les bâtiments'} ({copy.unsure.map((z) => ZONE_INFO[z].name.toLowerCase()).join(', ')}) : {model ? "ce qui manquait n'a pas changé" : 'ce qui manquait a reçu le matériau le plus présent'}. Vérifiez, et touchez-les sur la photo pour en changer.</p>}
+        {copy.left && <p className="notice">Une partie n'a pas changé, car vous l'aviez laissée telle quelle sur cette photo : {copy.left.map((z) => ZONE_INFO[z].name.toLowerCase()).join(', ')}. Pour la changer aussi, ouvrez « Zones ».</p>}
         {copy.skipped.length > 0 && <p className="hint">Pas visible sur cette photo : {copy.skipped.join(', ').toLowerCase()}.</p>}
       </div>
       <div className="row">

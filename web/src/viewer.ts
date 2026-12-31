@@ -287,6 +287,53 @@ export class Viewer {
     step()
   }
 
+  /** Deux vues, d'en haut et du ciel, où chaque bâtiment porte une lettre : de quoi le reconnaître ensuite sur une photo. */
+  guides(letter: (part: string) => string): Promise<Blob[]> {
+    const { camera, renderer, model, green } = this
+    const el = renderer.domElement
+    const [place, turn, shown] = [camera.position.clone(), camera.quaternion.clone(), green.visible]
+    const [xs, zs] = [model.volumes.flatMap((v) => v.x), model.volumes.flatMap((v) => v.z)]
+    const middle = new Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2)
+    const spread = Math.max((Math.max(...xs) - Math.min(...xs)) / camera.aspect, Math.max(...zs) - Math.min(...zs)) + 6
+    const height = spread / 2 / Math.tan((camera.fov * Math.PI) / 360) + 6
+    const front = model.cameras[0]
+    const back = Math.min(1.9, Math.max(1, 1.5 / camera.aspect))
+    const target = new Vector3(...front.to)
+    green.visible = false
+    const shots = [
+      { from: target.clone().add(new Vector3(...front.from).sub(target).multiplyScalar(back)), to: target },
+      // Un peu au sud de la verticale : le nord reste en haut de l'image.
+      { from: middle.clone().add(new Vector3(0, height, 0.05)), to: middle },
+    ].map(({ from, to }) => {
+      camera.position.copy(from)
+      camera.lookAt(to)
+      camera.updateMatrixWorld()
+      this.finish.render(renderer, this.scene, camera, 0)
+      // L'image s'efface dès que la page reprend la main : tout se copie d'un trait.
+      const c = new OffscreenCanvas(el.width, el.height).getContext('2d')!
+      c.drawImage(el, 0, 0)
+      const r = Math.max(14, el.width / 48)
+      Object.assign(c, { textAlign: 'center', textBaseline: 'middle', font: `700 ${r * 1.3}px sans-serif`, lineWidth: r / 6 })
+      for (const v of model.volumes) {
+        const at = new Vector3((v.x[0] + v.x[1]) / 2, v.base + v.ridge.h + 0.6, (v.z[0] + v.z[1]) / 2).project(camera)
+        const [x, y] = [((at.x + 1) / 2) * el.width, ((1 - at.y) / 2) * el.height]
+        c.beginPath()
+        c.arc(x, y, r, 0, 7)
+        Object.assign(c, { fillStyle: '#ffd400', strokeStyle: '#000' })
+        c.fill()
+        c.stroke()
+        c.fillStyle = '#000'
+        c.fillText(letter(v.part), x, y + r / 12)
+      }
+      return c.canvas
+    })
+    green.visible = shown
+    camera.position.copy(place)
+    camera.quaternion.copy(turn)
+    this.draw()
+    return Promise.all(shots.map((c) => c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })))
+  }
+
   showPlants(on: boolean) {
     if (this.green.visible === on) return
     this.green.visible = on

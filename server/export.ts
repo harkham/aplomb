@@ -8,7 +8,7 @@ import {
   angleOf, layerOf, partsOf, placeName, retouchName, roundArea, sizeText, todayOf, ZONE_INFO,
   type Look, type Part, type Picture, type Placement, type Project, type View, type Zone,
 } from '../shared/types.ts'
-import { facesOf } from '../shared/variants.ts'
+import { costsOf, facesOf } from '../shared/variants.ts'
 import { compose } from './layers.ts'
 import { BLUE, hex, INK, LINE, openPdf, SLOPE, SOFT, WHITE } from './pdf.ts'
 import { buildPresentation } from './presentation.ts'
@@ -62,7 +62,7 @@ export interface Whole {
 }
 export function wholeOf(p: Project, id?: string): Whole | undefined {
   const variant = p.variants?.find((x) => x.id === id)
-  return variant && { id: variant.id, name: variant.name, costs: facesOf(p, variant).flatMap((f) => f.costs) }
+  return variant && { id: variant.id, name: variant.name, costs: costsOf(p, variant).costs }
 }
 
 export type Scope = { scene: string } | { photo: string } | { variant: string } | 'kept' | 'all'

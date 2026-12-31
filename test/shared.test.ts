@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 import { maquette } from '../examples/maison-3d.ts'
+import { areasOf3d, budget3d } from '../shared/areas3d.ts'
 import { CATALOG, seenAs } from '../shared/catalog.ts'
 import { filedScenes } from '../shared/filing.ts'
 import { offset, shift } from '../shared/geo.ts'
@@ -17,7 +18,7 @@ import {
   areaOf, CODE_STEP, codeFrom, isIndoor, isMisread, mainAngles, OUTSIDE, partName, partsOf, shadeOf, sidesOf, whereOf, zoneCode, ZONES,
   type Angle, type Layer, type Look, type Material, type Pan, type Picture, type Project, type Scene, type View, type Zone,
 } from '../shared/types.ts'
-import { facesOf } from '../shared/variants.ts'
+import { costsOf, facesOf } from '../shared/variants.ts'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not close to ${b}`)
 
@@ -342,4 +343,42 @@ test('a material whose photo shows something else than its name is pointed out',
   assert.equal(seenAs(metal), 'Metal sheet')
   assert.equal(seenAs({ ...metal, name: 'metal sheet' }), undefined)
   assert.equal(seenAs({ ...metal, photos: [] }), undefined, 'without a photo, only the name is known')
+})
+
+test('the 3D model measures both slopes of a roof, and nothing that another building hides', () => {
+  const areas = areasOf3d(maquette)
+  // By hand: 13 m and its verges, twice a slope of 3.3 m and its eaves at 50 degrees; four walls and two dormers, less the openings.
+  close(areas.maison.toit!, 149, 2)
+  close(areas.maison.mur!, 157, 4)
+  close(areas.grange.menuiserie!, 2.6 * 2.5 + 2.1 + 2.2 + 1.5, 0.01)
+  assert.equal(areas.route, undefined, 'a floor nobody can change')
+
+  // The same house, cut in two by a wall nobody sees: neither the inner walls nor the roof count twice.
+  const house = { ...maquette, parts: [{ id: 'maison', name: 'House' }], volumes: [{ ...maquette.volumes[0], openings: [], dormers: [] }], floors: [] }
+  const [whole] = house.volumes
+  const halves = { ...house, volumes: [{ ...whole, id: 'left', x: [0, 6.5] as [number, number] }, { ...whole, id: 'right', x: [6.5, 13] as [number, number] }] }
+  const [one, two] = [areasOf3d(house).maison, areasOf3d(halves).maison]
+  close(one.mur!, two.mur!, 1.5)
+  close(one.toit!, two.toit!, 1.5)
+})
+
+test('the budget of the 3D view names each material once, with its buildings and its price', () => {
+  const slate = { id: 's', surface: 'toit', name: 'Ardoise naturelle', photos: [], notes: '', price: 100 } as unknown as Material
+  const p = { materials: [slate], renders: [], scenes: [], photos: [], views: [], variants: [] } as unknown as Project
+  const areas = { maison: { toit: 150, mur: 160 }, grange: { toit: 120 } }
+  const looks = { maison: { toit: { from: 'm:s' }, mur: { tint: { to: '#ece6d8', name: 'blanc cassé' } } }, grange: { toit: { from: 'c:bac-acier' } } }
+  const lines = budget3d(p, { ...maquette, looks }, areas)
+  assert.deepEqual(lines.map((x) => [x.name, x.places, x.m2, x.cost]), [
+    ['Ardoise naturelle', ['Maison'], 150, { low: 15000, high: 15000 }],
+    ['Murs, teinte blanc cassé', ['Maison'], 160, null],
+    ['Bac acier, anthracite', ['Grange'], 120, { low: 3600, high: 16000 }],
+  ])
+  assert.deepEqual(budget3d(p, { ...maquette, looks: { ...looks, grange: looks.maison } }, areas)[0].places, ['Maison', 'Grange'])
+
+  // A whole-house project counts the slope that no photo shows.
+  const variant = { id: 'v', name: 'V', materials: { toit: 's' }, tints: {} }
+  assert.equal(costsOf(p, variant).roof, undefined)
+  const { costs, roof } = costsOf({ ...p, maquette }, variant)
+  close(roof!, 271, 3)
+  assert.deepEqual(costs.map((x) => [x.name, x.cost!.low]), [['Ardoise naturelle', 27000]])
 })

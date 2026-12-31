@@ -94,9 +94,15 @@ Sous les matériaux, le nuancier change la couleur d'un enduit, des volets ou du
 
 Dans « Modifier », « Toute la maison » compare jusqu'à trois projets complets côte à côte, avec leur budget : un matériau et une teinte par partie, appliqués à une photo de chaque dossier (la première modifiée). Les pièces n'en font pas partie. Les rendus existants resservent, et un bouton crée ceux qui manquent. « Retenir pour toute la maison » reprend le projet dans le dossier pour la mairie.
 
+Une photo ne montre qu'un versant du toit. Si la maison a une maquette 3D, la surface de la toiture vient donc d'elle, versants cachés compris. Celle des murs vient toujours des photos.
+
 ## La vue 3D (essai)
 
-L'onglet « Vue 3D » montre une maquette de la maison. On tourne autour, on touche un mur, un toit, une porte ou le sol, et on change son matériau ou sa couleur, partout ou sur un seul bâtiment. Tout se calcule dans le navigateur : ni attente, ni quota. Les choix sont enregistrés à part et ne changent pas les photos.
+L'onglet « Vue 3D » montre une maquette de la maison. On tourne autour, on touche un mur, un toit, une porte ou le sol, et on change son matériau ou sa couleur, partout ou sur un seul bâtiment. Tout se calcule dans le navigateur : ni attente, ni quota. Les choix sont enregistrés à part et ne changent pas les photos, sauf si on le demande.
+
+**Le budget** des choix faits en 3D s'affiche sous la maquette, avec le détail par matériau et par bâtiment. Toutes les faces d'un bâtiment sont comptées, ouvertures déduites ; un mur caché par le bâtiment d'à côté ne l'est pas. C'est plus que sur les photos, qui ne montrent pas l'arrière.
+
+**« Voir sur les photos »** reporte ces choix sur les vraies photos. Codex reconnaît d'abord quel bâtiment est lequel, une fois pour toutes : une question par photo, sans image à créer. Aplomb pose ensuite les mêmes matériaux ; il faut une image par matériau qui n'a pas encore été créé sur cette photo. Ce qui n'a pas changé en 3D, et ce qui est laissé tel quel sur la photo, ne bouge pas. « Revenir comme avant » annule. Un sol n'est reporté que s'il est partout le même en 3D.
 
 L'onglet n'apparaît que si le projet a une maquette. Elle ne se fabrique pas encore toute seule : ses mesures sont dans un fichier, envoyé à l'appli par une commande. [`examples/maison-3d.ts`](../examples/maison-3d.ts) contient une maison inventée, à essayer telle quelle puis à adapter :
 
@@ -180,7 +186,7 @@ Il arrive que Codex ne réponde jamais. Aplomb arrête donc tout seul une demand
 
 ## Consommation
 
-Un rendu, un repérage, une retouche ou un élément ajouté compte pour une image dans le quota ChatGPT, et prend environ une minute. Le modèle se choisit dans « Réglages », qui affiche aussi le quota déjà utilisé. Par défaut, l'appli prend Luna : le modèle ne fait que transmettre la demande au générateur d'images, le même pour tous. Seules les questions sur ce que montre une photo (où est ce volet, où va cette porte, quel bâtiment est le même) passent par Terra, qui les comprend mieux.
+Un rendu, un repérage, une retouche ou un élément ajouté compte pour une image dans le quota ChatGPT, et prend environ une minute. Le modèle se choisit dans « Réglages », qui affiche aussi le quota déjà utilisé. Par défaut, l'appli prend Luna : le modèle ne fait que transmettre la demande au générateur d'images, le même pour tous. Seules les questions sur ce que montre une photo (où est ce volet, où va cette porte, quel bâtiment est le même, lequel de la maquette il montre) passent par Terra, qui les comprend mieux.
 
 Comparaison du 28 décembre 2026, abonnement Plus, sur les photos d'une même maison en pierre. Le tri automatique des photos a été retiré depuis, mais il montre bien quel modèle a le meilleur œil :
 

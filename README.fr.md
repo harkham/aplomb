@@ -83,7 +83,8 @@ l'échelle, puis l'ouverture est intégrée au mur, avec son linteau, son encadr
 ![La vue 3D : une maison en pierre à porte rouge, et sa grange habillée de mélèze.](docs/3d.jpg)
 
 C'est encore un essai. Quand un projet a une maquette, on tourne autour de la maison et on change un matériau une seule fois
-pour tous les angles, sans attente ni quota. La maquette ne se fabrique pas encore toute seule : ses mesures sont écrites
+pour tous les angles, sans attente ni quota. Le budget se calcule sur la maquette, versants cachés compris, et vos choix se
+reportent ensuite sur les vraies photos. La maquette ne se fabrique pas encore toute seule : ses mesures sont écrites
 dans un fichier, et [un exemple](examples/maison-3d.ts) est fourni.
 
 ### Préparer le dossier pour la mairie

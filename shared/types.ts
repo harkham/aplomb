@@ -158,6 +158,8 @@ export interface Pan {
   y: number
   /** Laissé tel quel. */
   off?: boolean
+  /** Le bâtiment de la maquette 3D qu'il montre. Absent : pas encore cherché. Vide : pas reconnu. */
+  part?: string
 }
 
 /** Le calque des zones : pour chaque pixel d'une image, la zone à laquelle il appartient. */
@@ -229,12 +231,14 @@ export interface Look {
 export interface Copy {
   id: string
   status: Status
-  /** La photo d'où ils viennent. */
+  /** La photo d'où ils viennent, ou la maquette 3D (`MODEL`, dans maquette.ts). */
   from: string
   /** Ce que cette photo ne montre pas : il n'y avait rien à y changer. */
   skipped: string[]
   /** Zones dont un bâtiment n'a pas été reconnu : il a reçu le matériau le plus présent, à vérifier. */
   unsure?: Zone[]
+  /** Zones changées en 3D, mais laissées telles quelles sur cette photo : ce choix-là l'emporte. */
+  left?: Zone[]
   /** Ce qu'on voyait avant, pour pouvoir y revenir. */
   before?: Pick<Work, 'picks' | 'tints' | 'own' | 'shown'>
   /** L'élément dont on cherche la place en ce moment, et depuis quand. Sans nom : on cherche quel bâtiment est lequel. */
