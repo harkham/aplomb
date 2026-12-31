@@ -7,7 +7,7 @@ Le détail de chaque écran, avec ses limites. Pour installer l'appli et la déc
 1. **Photos** : créer un dossier par côté de la maison, ou par pièce, et y glisser les photos une à une (ou « Déplacer », sur un téléphone). Rien n'est trié tout seul. Une photo n'est que dans un dossier. « Assembler plusieurs photos » en réunit quelques-unes quand un mur est trop long pour une seule ; dans une pièce, le bouton s'appelle « Voir toute la pièce ».
 2. **Modifier** : ouvrir une photo, « Détecter les zones », toucher ce qui ne doit pas changer, choisir une partie de la maison, puis un matériau. Chaque partie se crée séparément, et toutes les combinaisons déjà créées s'assemblent ensuite instantanément, sans Codex. Chaque photo garde ses propres changements. « Retenir cette version » garde une combinaison.
 3. **Appliquer les mêmes changements** : sur une autre photo du dossier, l'appli propose de reprendre ce qui a été fait sur la première. Voir plus bas.
-4. **Matériaux et consignes** : un catalogue de 41 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
+4. **Matériaux et consignes** : un catalogue de 51 finitions et 8 ouvertures courantes, ou une simple photo du produit. La photo est alors la seule source de la texture et de la couleur : Aplomb n'envoie pas le nom à l'IA, il le déduit de la photo au premier rendu. Une photo mise sur un matériau du catalogue le remplace.
 5. **Partager** : un lien à envoyer à la famille ou à un artisan, une présentation en un seul fichier à envoyer au client, des planches PDF A3, ou un ZIP de toutes les images.
 
 ## L'accueil
@@ -44,13 +44,19 @@ Quand les zones sont redessinées, chaque bâtiment garde ce qu'il portait. Les 
 
 ## Les murs intérieurs
 
-Peinture, papier peint, lambris, enduit, carrelage : tout s'essaie sur la photo d'une pièce.
+Peinture, papier peint, lambris, parquet, carrelage : les murs, le plafond, le sol, les portes et les plinthes se changent sur la photo d'une pièce.
 
 1. Dans « Photos », « Nouvelle pièce » crée un dossier pour elle. On peut aussi y déplacer une photo, ou dire d'un dossier déjà fait qu'il « montre une pièce ». Dans « Modifier », « C'est une photo d'intérieur » fait la même chose.
-2. « Détecter les murs » repère chaque mur, et laisse le plafond, le sol, les plinthes, les portes, les fenêtres, les rideaux, les meubles et les cadres. Un rideau tiré à plat ou un grand tableau peut être pris pour un mur : le toucher dans « Zones », puis « Laisser tel quel ».
-3. L'onglet « Matériaux » s'appelle alors « Murs ». « Où ? », ou un doigt sur la photo, choisit un seul mur ou « Partout ».
+2. « Détecter les zones » repère chaque mur, le plafond, le sol, les portes et les plinthes, et laisse les fenêtres, les rideaux, les tapis, les meubles et les cadres. Un rideau tiré à plat ou un grand tableau peut être pris pour un mur : le toucher dans « Zones », puis « Laisser tel quel ».
+3. Dans « Matériaux », choisir une partie de la pièce, puis une couleur ou un matériau. « Où ? », ou un doigt sur la photo, choisit un seul mur ou « Partout ».
+
+Avant la version 0.10, seuls les murs étaient repérés. « Repérer le reste de la pièce » ajoute alors le plafond, le sol et les portes sans toucher aux murs, même corrigés à la main. Il faut une image.
 
 **Voir toute la pièce.** Quand son dossier a au moins deux photos, « Voir toute la pièce », sous les petites photos de « Modifier », en fait une seule, plus large. Les toucher de gauche à droite : deux photos voisines doivent montrer un même morceau de la pièce. Il faut une image du quota et environ une minute. La vue s'ajoute au dossier, et ses murs se détectent et se peignent comme sur une photo. Elle est redessinée par l'IA : un petit objet ou un texte peut avoir changé.
+
+**Comparer des couleurs.** « Comparer plusieurs couleurs », au-dessus du nuancier, montre la même photo dans deux à quatre couleurs, côte à côte. Toucher la bonne pour la garder. Cela marche aussi dehors, et ne coûte rien.
+
+**Toute la pièce d'un coup.** « Mettre toute la pièce pareil », sous la photo, donne les mêmes couleurs aux autres photos de la pièce. Seules les parties changées ici sont reprises : un parquet posé sur une autre photo y reste. S'il faut créer des images, le bouton devient « Appliquer aux autres photos » et dit d'abord combien.
 
 **Peindre ne coûte rien.** Une couleur se pose tout de suite, sans Codex, et cache la précédente. Les ombres et la lumière de la pièce restent : un mur dans un coin sombre reste plus sombre.
 
@@ -58,7 +64,9 @@ Peinture, papier peint, lambris, enduit, carrelage : tout s'essaie sur la photo 
 
 **Un papier peint demande une image**, comme un enduit dehors. Elle sert à tous les murs de la photo : le poser ensuite sur un autre est immédiat. Le mieux est de partir de la photo du rouleau ou de la page du magasin. Aplomb respecte à peu près la taille des motifs, en la comparant aux portes : l'écrire dans « Détails de pose » (« un motif fait 32 cm de haut ») aide beaucoup. « Nuancier » change ensuite la couleur du fond, sans toucher aux motifs.
 
-Ce qu'une pièce n'a pas : le plafond, le sol et les portes ne se changent pas ; ses m² ne se devinent pas tout seuls (« Estimer les m² », avec une longueur connue, sur un mur vu de face) ; et elle n'entre ni dans « Toute la maison », ni dans la vue 3D, ni dans le dossier pour la mairie. Les consignes générales ne la concernent pas : utiliser ses « Précisions ». Ses changements se reprennent sur les autres photos de la même pièce, pas d'une pièce à l'autre.
+**Un sol se teinte ou se remplace.** La teinte garde les lames ou les joints, sans rien coûter. Un autre sol (parquet, carrelage, tomettes, béton ciré) demande une image.
+
+Ce qu'une pièce n'a pas : les fenêtres, les radiateurs et les meubles ne se changent pas ; un sol et un plafond, vus en fuite, ne se mesurent pas ; les m² des murs ne se devinent pas tout seuls (« Estimer les m² », avec une longueur connue, sur un mur vu de face) ; et elle n'entre ni dans « Toute la maison », ni dans la vue 3D, ni dans le dossier pour la mairie. Les consignes générales ne la concernent pas : utiliser ses « Précisions ». Ses changements se reprennent sur les autres photos de la même pièce, pas d'une pièce à l'autre.
 
 ## Reprendre les mêmes changements
 
@@ -107,6 +115,8 @@ L'échelle vient d'une porte de la photo, supposée haute de 2,05 m. Sur une fa�
 Sans prix saisi dans « Matériaux », l'appli prend une fourchette courante, pose comprise, relevée fin 2026 : [murs en pierre](https://www.habitatpresto.com/mag/maconnerie/prix-renovation-mur-pierre), [joints](https://www.ootravaux.fr/construction-renovation/maconnerie-fondations/maconnerie/joint-de-pierre-prix.html), [enduits](https://www.lamaisonsaintgobain.fr/facades/conseils/avant-de-vous-lancer-dans-les-travaux-de-facades/prix-enduit-m2), [bardage](https://www.lamaisonsaintgobain.fr/facades/conseils/embellissement-de-la-facade/prix-bardage-exterieur-au-m2), toiture ([1](https://www.prix-travaux-m2.com/prix-toiture.php), [2](https://info.fr/toiture-et-charpente/), [3](https://abctravaux.org/prix-m2-toiture/)), [peinture des volets](https://www.prix-travaux-m2.com/prix-peinture-volets-bois.php), [portes de garage](https://abctravaux.org/prix-porte-de-garage-sectionnelle/), fenêtres ([1](https://www.lamaisonsaintgobain.fr/guides-travaux/menuiseries-exterieures/prix-fenetre-pvc), [2](https://www.prix-pose.com/fenetre-porte-veranda)). Elles sont dans `shared/prices.ts`. La fourchette suit le nom du matériau : une « Tuile plate » qui est en fait une plaque de métal est chiffrée trop cher. L'échafaudage, la dépose et les réparations ne sont pas comptés à part.
 
 Pour les murs intérieurs, relevé en décembre 2026, pose comprise : peinture ([1](https://travaux.com/peinture/guide-des-prix/prix-pose-peinture), [2](https://www.habitatpresto.com/mag/revetement/mur/dossier-peinture-interieure)), papier peint ([1](https://www.prix-pose.com/papier-peint/), [2](https://www.ootravaux.fr/construction-renovation/finitions/revetements-muraux-et-plafonds/devis-pose-papier-peint.html)), [lambris](https://www.prix-pose.com/lambris), carrelage ([1](https://www.travaux.com/sols-carrelage/guide-des-prix/carrelage), [2](https://www.lamaisonsaintgobain.fr/guides-travaux/amenagement-interieur/prix-pose-faience-m2)), [enduit décoratif](https://www.lamaisonsaintgobain.fr/salles-de-bain/conseils/decoration-de-la-salle-de-bain/quel-enduit-decoratif-pour-ma-salle-de-bain). Décoller un ancien papier ou reboucher les murs vient en plus.
+
+Pour les sols intérieurs, relevé en décembre 2026, pose comprise : parquet et stratifié ([1](https://www.prix-travaux-m2.com/prix-parquet.php), [2](https://www.lamaisonsaintgobain.fr/guides-travaux/amenagement-interieur/prix-pose-parquet)), carrelage ([1](https://www.travaux.com/sols-carrelage/guide-des-prix/carrelage), [2](https://www.lamaisonsaintgobain.fr/guides-travaux/amenagement-interieur/prix-carrelage)), béton ciré ([1](https://www.lamaisonsaintgobain.fr/guides-travaux/amenagement-interieur/prix-beton-cire), [2](https://blog.trustup.be/fr/prix-beton-cire-au-m2/)), [moquette](https://www.mesdepanneurs.fr/blog/prix-sol-interieur). Les portes et les plinthes se chiffrent à la pièce et au mètre : l'appli ne donne pas de prix.
 
 ## Le lien à partager
 

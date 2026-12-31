@@ -494,3 +494,57 @@ test('a photo taken indoors gets its own room, where only the walls change', asy
   p = await call('PATCH', `/projects/${id}/views/${view.id}`, { inside: true })
   assert.ok(late.equals(await image(painted)) && !late.equals(await image(bare)))
 })
+
+/** A room: one wall, and if asked its ceiling and its floor, as Codex would paint them. */
+const roomMap = (rest: boolean) => sharp(Buffer.from(`<svg width="900" height="600"><rect width="900" height="600" fill="#000"/>${rest ? '<rect width="900" height="96" fill="#00f"/><rect y="504" width="900" height="96" fill="#ff0"/>' : ''}<rect y="100" width="900" height="400" fill="#f00"/></svg>`)).png().toFile(path.join(data, 'map.png'))
+
+test('a room gains its ceiling and its floor without losing its walls, and shares a colour in one go', async () => {
+  await roomMap(false)
+  const { id } = await call('POST', '/projects', { name: 'Flat' })
+  const roots: string[] = []
+  for (const name of ['a.jpg', 'b.jpg']) roots.push((await call('POST', `/projects/${id}/photos`, await photo(name))).photos.at(-1)!.id)
+  const [a, b] = roots
+  let p = await call('POST', `/projects/${id}/views`, { photoIds: roots, inside: true })
+  const layer = (root: string) => layersOf(p).find((l) => l.pictureId === root)!
+  const zones = (root: string) => layer(root).pans!.map((x) => x.zone)
+  const detect = async (root: string, rest = '') => {
+    await call('POST', `/projects/${id}/photos/${root}/layer/detect${rest}`)
+    p = await until(id, (p) => !isBusy(layersOf(p).find((l) => l.pictureId === root)!.status))
+    assert.equal(layer(root).status, 'done', layer(root).error)
+  }
+  for (const root of roots) await detect(root)
+  assert.deepEqual([zones(a), layer(a).whole], [['interieur'], true])
+  // As saved by an earlier version, which only looked for walls.
+  await stop()
+  const file = path.join(data, 'projets', id, 'projet.json')
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll(/"whole": true,\s*/g, ''))
+  await start()
+  p = await call('GET', `/projects/${id}`)
+  assert.equal(layer(a).whole, undefined)
+
+  await roomMap(true)
+  const wall = layer(a).pans![0].id
+  await detect(a, '?reste=1')
+  assert.deepEqual([zones(a).sort(), layer(a).whole], [['interieur', 'plafond', 'plancher'], true])
+  assert.equal(layer(a).pans!.find((x) => x.zone === 'interieur')!.id, wall, 'the wall is still the same part')
+
+  // A blue ceiling asks for the ceiling of the other photo. Then a colour alone changes nothing else there.
+  const tint = (to: string) => ({ to, name: to })
+  p = await call('PATCH', `/projects/${id}/photos/${a}`, { tints: { interieur: tint('#98a68b'), plafond: tint('#cfdbe0') } })
+  const copy = async (from: string, to: string) => {
+    const before = callCount()
+    await call('POST', `/projects/${id}/photos/${from}/copy`, { to: [to] })
+    p = await until(id, (p) => !isBusy(angleOf(p, to)!.work.copy!.status))
+    assert.equal(angleOf(p, to)!.work.copy!.status, 'done', angleOf(p, to)!.work.copy!.error)
+    return callCount() - before
+  }
+  assert.equal(await copy(a, b), 1)
+  assert.deepEqual(zones(b).sort(), ['interieur', 'plafond', 'plancher'])
+  assert.equal(angleOf(p, b)!.work.tints!.plafond!.to, '#cfdbe0')
+  p = await call('PATCH', `/projects/${id}/photos/${b}`, { tints: { ...angleOf(p, b)!.work.tints, plancher: tint('#7a5334') } })
+  assert.ok(isSame(p, angleOf(p, a)!, angleOf(p, b)!), 'one photo of a room may show more than the other')
+  p = await call('PATCH', `/projects/${id}/photos/${a}`, { tints: { interieur: tint('#22384d') } })
+  assert.ok(!isSame(p, angleOf(p, a)!, angleOf(p, b)!))
+  assert.equal(await copy(a, b), 0)
+  assert.deepEqual(Object.entries(angleOf(p, b)!.work.tints!).map(([z, t]) => [z, t!.to]).sort(), [['interieur', '#22384d'], ['plafond', '#cfdbe0'], ['plancher', '#7a5334']])
+})

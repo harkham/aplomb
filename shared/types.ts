@@ -61,21 +61,33 @@ export const rootOf = (x: Picture) => x.root ?? x.id
 export type Status = 'queued' | 'running' | 'done' | 'error'
 
 /** Les parties de la maison qu'on peut changer, dans l'ordre de leur code sur le calque (1, 2, 3...) : une nouvelle va à la fin. */
-export const ZONES = ['mur', 'soubassement', 'toit', 'menuiserie', 'sol', 'interieur'] as const
+export const ZONES = ['mur', 'soubassement', 'toit', 'menuiserie', 'sol', 'interieur', 'plafond', 'plancher', 'boiserie'] as const
 export type Zone = (typeof ZONES)[number]
+/** Celles d'une pièce, photographiée du dedans. */
+export const ROOM: Zone[] = ['interieur', 'plafond', 'plancher', 'boiserie']
+export const isIndoor = (z: Zone | 'element') => ROOM.includes(z as Zone)
 /** Celles qu'on voit du dehors. */
-export const OUTSIDE = ZONES.filter((z) => z !== 'interieur')
+export const OUTSIDE = ZONES.filter((z) => !isIndoor(z))
 /**
- * Un matériau va sur une famille de zones : un enduit convient au mur comme au soubassement.
+ * Un matériau va sur une famille de zones : un enduit convient au mur comme au soubassement, une peinture au mur comme au plafond.
  * « element » n'est pas une zone : c'est un objet qu'on place où l'on veut sur la photo.
  */
-export type Surface = Exclude<Zone, 'soubassement'> | 'element'
-export const SURFACES: Surface[] = ['mur', 'toit', 'menuiserie', 'sol', 'element', 'interieur']
+export type Surface = Exclude<Zone, 'soubassement' | 'plafond'> | 'element'
+export const SURFACES: Surface[] = ['mur', 'toit', 'menuiserie', 'sol', 'element', 'interieur', 'plancher', 'boiserie']
 
-export const surfaceOf = (z: Zone): Surface => (z === 'soubassement' ? 'mur' : z)
+export const surfaceOf = (z: Zone): Surface => (z === 'soubassement' ? 'mur' : z === 'plafond' ? 'interieur' : z)
 export const zoneCode = (z: Zone) => ZONES.indexOf(z) + 1
-/** Écart entre deux codes dans le fichier du calque, pour qu'un arrondi ne change jamais une zone. Tout doit tenir sur un octet : il n'y a plus de place pour une septième zone. */
+/**
+ * Écart entre deux codes dans le fichier du calque, pour qu'un arrondi ne change jamais une zone. Tout doit tenir sur un octet :
+ * à partir du septième, les codes se glissent au milieu des premiers (20, 60, 100...). Il reste de la place pour trois.
+ */
 export const CODE_STEP = 40
+const FULL = 6
+export const shadeOf = (code: number) => (code > FULL ? (code - FULL) * CODE_STEP - CODE_STEP / 2 : code * CODE_STEP)
+export const codeFrom = (shade: number) => {
+  const half = Math.round((2 * shade) / CODE_STEP)
+  return half % 2 ? FULL + (half + 1) / 2 : half / 2
+}
 
 export const ZONE_INFO: Record<Zone | 'element', { name: string; the: string; of: string; color: string }> = {
   mur: { name: 'Murs', the: 'les murs', of: 'des murs', color: '#e2603a' },
@@ -84,6 +96,9 @@ export const ZONE_INFO: Record<Zone | 'element', { name: string; the: string; of
   menuiserie: { name: 'Portes et volets', the: 'les portes et volets', of: 'des portes et volets', color: '#26a869' },
   sol: { name: 'Sol', the: 'le sol', of: 'du sol', color: '#e3b23c' },
   interieur: { name: 'Murs intérieurs', the: 'les murs intérieurs', of: 'des murs intérieurs', color: '#0f9fb0' },
+  plafond: { name: 'Plafond', the: 'le plafond', of: 'du plafond', color: '#7c6fd6' },
+  plancher: { name: 'Sol intérieur', the: 'le sol intérieur', of: 'du sol intérieur', color: '#c08a2e' },
+  boiserie: { name: 'Portes et plinthes', the: 'les portes et plinthes', of: 'des portes et plinthes', color: '#3f9a63' },
   element: { name: 'Éléments ajoutés', the: 'les éléments ajoutés', of: 'des éléments ajoutés', color: '#d6336c' },
 }
 
@@ -154,6 +169,8 @@ export interface Layer {
   file?: string
   /** Part de l'image couverte par chaque zone, de 0 à 1. */
   shares: Partial<Record<Zone, number>>
+  /** Dans une pièce : le plafond, le sol et les portes ont été cherchés aussi. Absent sur les zones d'avant la 0.10, qui n'ont que les murs. */
+  whole?: boolean
   /** Zones visibles sur la photo, mais entièrement laissées telles quelles : rien à voir avec une zone absente. */
   left?: Zone[]
   /** Absent sur le calque d'une ancienne version : il est complété à l'ouverture du projet (server/measure.ts). */
@@ -238,7 +255,7 @@ export interface Work extends Look {
 export interface View {
   id: string
   name: string
-  /** Une pièce, photographiée du dedans : on n'y change que ses murs. Absent : un côté de la maison. */
+  /** Une pièce, photographiée du dedans. Absent : un côté de la maison. */
   inside?: boolean
   /** Les photos pas encore rangées. Ce dossier-là se crée et disparaît tout seul. */
   loose?: boolean
@@ -559,7 +576,7 @@ export interface Part {
 }
 
 /** Ici, changer la couleur, c'est peindre. Sur une façade ou un toit, le matériau reste et seule sa teinte change. */
-export const isPainted = (zone: Zone) => zone === 'menuiserie' || zone === 'interieur'
+export const isPainted = (zone: Zone) => zone === 'menuiserie' || zone === 'interieur' || zone === 'plafond' || zone === 'boiserie'
 
 /** Rien d'autre qu'une peinture sur ce support. Sans matériau, la teinte en est une. */
 export const isPaint = (material?: Pick<Material, 'name'>) => !material || /^(peinture|menuiseries)\b/i.test(material.name)
@@ -642,21 +659,26 @@ export const mainAngles = (p: Project): Angle[] => p.views.flatMap((v) => {
 /** Une photo par côté de la maison, vue du dehors. */
 export const sidesOf = (p: Project): Angle[] => mainAngles(p).filter((a) => !a.view.inside)
 
-/** Ce qui se change dans un dossier : les murs d'une pièce, ou tout ce qu'on voit du dehors. */
-export const zonesIn = (v: View): Zone[] => (v.inside ? ['interieur'] : OUTSIDE)
+/** Ce qui se change dans un dossier : une pièce, ou tout ce qu'on voit du dehors. */
+export const zonesIn = (v: View): Zone[] => (v.inside ? ROOM : OUTSIDE)
+/** Les zones de cette pièce datent d'avant la 0.10 : seuls ses murs ont été cherchés. */
+export const lacksRest = (v: View, layer?: Layer) => !!v.inside && !!layer?.file && !layer.whole && !isMisread(v, layer)
 /** Ces zones ont été cherchées comme si la photo était prise de l'autre côté du mur : il faut les chercher de nouveau. */
 export const isMisread = (v: View, layer?: Layer) => !!layer?.file && !!layer.pans?.length && !layer.pans.some((x) => zonesIn(v).includes(x.zone))
+
+/** Une surface debout, qu'une longueur connue suffit à mesurer. */
+export const isFlat = (zone: Zone) => zone !== 'sol' && zone !== 'plafond' && zone !== 'plancher'
 
 export const sameTint = (a?: Tint, b?: Tint) => a?.to === b?.to && a?.from === b?.from
 
 /**
  * Surface d'une zone en m², ou de quelques-uns de ses pans, d'après la longueur mesurée à la main, sinon d'après une porte.
- * Le sol, vu en fuite, ne se mesure pas ainsi.
+ * Un sol ou un plafond, vus en fuite, ne se mesurent pas ainsi.
  */
 export function areaOf(layer: Layer | undefined, base: Picture, zone: Zone, pans?: number[]): number | null {
   const s = layer?.scale
   const share = pans ? layer?.pans?.reduce((sum, x) => sum + (pans.includes(x.id) ? x.share : 0), 0) : layer?.shares[zone]
-  if (!layer || !share || zone === 'sol') return null
+  if (!layer || !share || !isFlat(zone)) return null
   if (!s) return (pans ? pans.reduce((sum, id) => sum + (layer.auto?.pans?.[id] ?? 0), 0) : layer.auto?.areas[zone]) || null
   const pixels = Math.hypot((s.x2 - s.x1) * base.width, (s.y2 - s.y1) * base.height)
   if (pixels < 5) return null

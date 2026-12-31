@@ -36,6 +36,15 @@ const USUAL: Record<Surface, [RegExp, [low: number, high: number] | null][]> = {
     [/peinture/i, [20, 50]],
     [/chaux/i, [40, 80]],
   ],
+  plancher: [
+    [/stratifi[ée]|vinyle|lino/i, [30, 90]],
+    [/parquet|plancher/i, [40, 175]],
+    [/b[ée]ton cir[ée]/i, [135, 270]],
+    [/moquette/i, [20, 55]],
+    [/carrelage|carreaux|tomettes?|gr[èe]s/i, [60, 150]],
+  ],
+  // Se chiffre à la porte et au mètre de plinthe, pas au m².
+  boiserie: [],
   element: [
     [/garage/i, [900, 4500]],
     [/fen[êe]tre de toit|velux/i, [600, 2500]],

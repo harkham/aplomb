@@ -1,11 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { PAINTS } from '../../shared/paints.ts'
 import { adjust } from '../../shared/tint.ts'
-import { ZONE_INFO, type Tint, type Zone } from '../../shared/types.ts'
+import { isIndoor, ZONE_INFO, type Tint, type Zone } from '../../shared/types.ts'
 import { currentColor, type Source } from './live.tsx'
+import { MOST_TRIES, toggled } from './Tries.tsx'
 
 /** Change la teinte d'une partie de la maison. L'image suit tout de suite : aucun appel à Codex. */
-export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, onTint, onPick, children }: {
+export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, tries, onTint, onPick, onTries, children }: {
   zone: Zone
   /** Le seul pan à repeindre. */
   pan?: number
@@ -20,6 +21,9 @@ export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, o
   picking: boolean
   onTint: (t: Tint | undefined) => void
   onPick: (on: boolean) => void
+  /** Les couleurs qu'on compare. Absent : on n'en choisit qu'une. */
+  tries?: Tint[]
+  onTries: (t: Tint[] | undefined) => void
   /** Un petit aperçu, pour les écrans où la photo n'est plus visible à cet endroit. */
   children: ReactNode
 }) {
@@ -34,6 +38,7 @@ export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, o
   }, [source.image, source.layer, zone, from, pan])
 
   const put = (color: string, name: string) => {
+    if (tries) return onTries(toggled(tries, { to: color, name }))
     setStart({ color, name, light: 0, vivid: 0 })
     onTint({ to: color, name, from })
   }
@@ -51,29 +56,33 @@ export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, o
 
   return (
     <section className="nuancier" aria-labelledby={id}>
-      <h2 id={id}>{zone === 'interieur' && !laid ? 'Peindre' : 'Nuancier'}</h2>
+      <h2 id={id}>{isIndoor(zone) && zone !== 'plancher' && !laid ? 'Peindre' : 'Nuancier'}</h2>
       <p className="hint">{zone === 'menuiserie'
         ? 'La couleur change tout de suite, sans consommer de quota. Les vitres et les cadres d’une autre couleur ne bougent pas.'
-        : zone === 'interieur'
+        : zone === 'plancher'
+          ? 'La teinte change tout de suite, sans consommer de quota. Les lames et les joints restent : pour un autre sol, posez un matériau.'
+        : isIndoor(zone)
           ? laid
             ? 'La couleur du fond change tout de suite, sans consommer de quota. Les motifs et la lumière restent.'
-            : !bare
+            : !bare || zone !== 'interieur'
             ? 'La couleur change tout de suite, sans consommer de quota. La lumière et les ombres restent.'
             : 'La couleur change tout de suite, sans consommer de quota. Si l’ancien papier peint se devine dessous, posez d’abord « Peinture mate », plus bas : toutes les couleurs s’essaieront ensuite dessus.'
         : bare && (zone === 'mur' || zone === 'soubassement')
           ? "La couleur change tout de suite, sans consommer de quota. Pour un enduit, posez d'abord un matériau : ici, les pierres restent visibles."
           : 'La couleur change tout de suite, sans consommer de quota. Le relief et la lumière restent.'}</p>
       {children}
+      <p className="row"><button type="button" className={tries ? '' : 'quiet'} onClick={() => onTries(tries ? undefined : tint && !tint.from ? [{ to: tint.to, name: tint.name }] : [])}>{tries ? 'Arrêter la comparaison' : 'Comparer plusieurs couleurs'}</button>
+        {tries && <span className="hint">{tries.length === MOST_TRIES ? `${MOST_TRIES} au plus : touchez-en une pour l'enlever.` : 'Touchez les couleurs à comparer.'}</span>}</p>
       <div className="tones" role="group" aria-label={`Teinte ${ZONE_INFO[zone].of}`}>
-        <button type="button" className="origin" aria-pressed={!tint} onClick={() => onTint(undefined)}><i style={{ background: now ?? 'transparent' }} />Couleur d'origine</button>
+        <button type="button" className="origin" aria-pressed={!tint && !tries} onClick={() => onTint(undefined)}><i style={{ background: now ?? 'transparent' }} />Couleur d'origine</button>
         {PAINTS[zone].map((x) => (
-          <button type="button" key={x.color} className="tone" title={x.name} aria-label={x.name} aria-pressed={tint?.to === x.color} style={{ background: x.color }} onClick={() => put(x.color, x.name)} />
+          <button type="button" key={x.color} className="tone" title={x.name} aria-label={x.name} aria-pressed={tries ? tries.some((t) => t.to === x.color) : tint?.to === x.color} style={{ background: x.color }} onClick={() => put(x.color, x.name)} />
         ))}
         <label className="origin other"><i />Une autre couleur
           <input type="color" value={tint?.to ?? now ?? '#ffffff'} onChange={(e) => put(e.target.value, e.target.value)} />
         </label>
       </div>
-      {tint && (
+      {tint && !tries && (
         <>
           <p className="chosen-tone"><i style={{ background: tint.to }} /><strong>{tint.name}</strong></p>
           <div className="sliders">{slider('light', 'Plus clair')}{slider('vivid', 'Plus vif')}</div>
@@ -85,7 +94,7 @@ export function Nuancier({ zone, pan, tint, from, source, bare, laid, picking, o
           {from && !picking && !tint && <span className="hint">Choisissez maintenant une teinte.</span>}
         </p>
       )}
-      {tint && <p className="hint">Un écran ne montre jamais une teinte exacte : décidez sur un échantillon, {zone === 'interieur' ? 'collé au mur, de jour et le soir' : 'dehors'}.</p>}
+      {tint && <p className="hint">Un écran ne montre jamais une teinte exacte : décidez sur un échantillon, {isIndoor(zone) ? 'dans la pièce, de jour et le soir' : 'dehors'}.</p>}
     </section>
   )
 }

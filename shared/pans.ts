@@ -1,6 +1,6 @@
 import type { Box, Point } from './plan.ts'
 import { cutFrom, dentsOf, isNewWall, type Dent } from './levels.ts'
-import { CODE_STEP, ZONES, zoneCode, type Pan } from './types.ts'
+import { codeFrom, shadeOf, ZONES, zoneCode, type Pan } from './types.ts'
 
 /**
  * Le calque d'une photo, découpé en pans : un mur par bâtiment, un versant de toit, une porte... Un pan se choisit et
@@ -56,7 +56,7 @@ export function toPixels(p: Pans): Uint8Array {
   const out = new Uint8Array(p.ids.length * 3)
   for (let i = 0; i < p.ids.length; i++) {
     const id = p.ids[i]
-    out[i * 3] = id ? codeOf(p, id) * CODE_STEP : 0
+    out[i * 3] = id ? shadeOf(codeOf(p, id)) : 0
     out[i * 3 + 1] = id
     out[i * 3 + 2] = MARK + (id ? p.zones[id] : 0)
   }
@@ -71,7 +71,7 @@ export function fromPixels(data: ArrayLike<number>, channels: number, size: Size
   const n = size.width * size.height
   if (channels < 3 || !n || data[2] < OLD_MARK) {
     const codes = new Uint8Array(n)
-    for (let i = 0; i < n; i++) codes[i] = Math.round(data[i * channels] / CODE_STEP)
+    for (let i = 0; i < n; i++) codes[i] = codeFrom(data[i * channels])
     return level(pansOfCodes(codes, size))
   }
   const mark = data[2] < MARK ? OLD_MARK : MARK
@@ -131,6 +131,47 @@ export function originsOf(next: Pans, old: Pans): Map<number, number> {
     const most = Math.max(...mine)
     return most && most > 0.25 * total[id] ? [[id, mine.indexOf(most)]] : []
   }))
+}
+
+/**
+ * Ajoute à un calque les zones que `more` a trouvées là où il ne dit rien. Rien de ce qui existe ne change de numéro. Les deux
+ * dessins ne tombent pas au pixel près au même endroit : là où `more` voit encore un mur, celui d'à côté s'avance un peu. Sinon,
+ * un filet de l'ancienne couleur resterait entre le mur et le plafond.
+ */
+export function complete(p: Pans, more: Pans, zones: number[]): Pans {
+  const next = copyPans(p)
+  const used = new Uint8Array(256)
+  for (const id of p.ids) used[id] = 1
+  const taken = new Map<number, number>()
+  for (let i = 0; i < p.ids.length; i++) {
+    const from = more.ids[i]
+    if (p.ids[i] || !from || !zones.includes(more.zones[from])) continue
+    let id = taken.get(from)
+    if (id === undefined) {
+      id = used.indexOf(0, 1)
+      if (id < 0) continue
+      used[id] = 1
+      taken.set(from, id)
+      next.zones[id] = more.zones[from]
+      next.off[id] = more.off[from]
+    }
+    next.ids[i] = id
+  }
+  const { width: w, ids } = next
+  let edge = Array.from(p.ids.keys()).filter((i) => p.ids[i])
+  for (let step = 0; step < w / 90 && edge.length; step++) {
+    const further: number[] = []
+    for (const i of edge) {
+      const x = i % w
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= ids.length || ids[j] || more.zones[more.ids[j]] !== p.zones[ids[i]]) continue
+        ids[j] = ids[i]
+        further.push(j)
+      }
+    }
+    edge = further
+  }
+  return next
 }
 
 interface Blob extends Box {

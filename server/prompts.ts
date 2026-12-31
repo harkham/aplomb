@@ -1,4 +1,4 @@
-import type { Material, Placement, Project, View, Zone } from '../shared/types.ts'
+import { isIndoor, type Material, type Placement, type Project, type View, type Zone } from '../shared/types.ts'
 
 const quote = (s: string) => `«${s.trim().replaceAll('»', '"')}»`
 
@@ -43,13 +43,16 @@ Plants and objects in front of a wall are black: cut them out of the wall precis
 
 const SEGMENT_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, the colour of the roofs changes exactly where one roof ends against another, each window and door has a black band around it where the dressed stone surround is, and every chimney is black.'
 
-/** Dans une pièce, seuls les murs changent. Leurs couleurs sont les cinq premières de `PALETTE`, comme dehors. */
+/** Dans une pièce. Ces couleurs doivent rester celles de `ROOM_PALETTE`, dans layers.ts. */
 const ROOM_COLORS = `Paint every pixel with one of these flat colours, no texture, no shading, no gradient, no outline, no text:
 - walls of the room: ONE COLOUR PER WALL FACE. A wall face is one flat wall. Two walls that meet at a corner, a chimney breast and the wall behind it, or the side of a recess are different faces and never share a colour. Going from left to right in the photo, the first face is pure red #FF0000, the second is pure magenta #FF00FF, the third is orange #FF8000, the fourth is pink #FF80C0, the fifth is light lilac #C8A0FF. If there are more faces, start again with red. The whole face keeps its single colour, above, below and between the doors, windows, pictures and furniture, up to the ceiling and down to the skirting board. A sloping wall under the roof is a wall if it has the same finish as the walls;
-- pure black #000000: everything else: ceiling, beams, floor, skirting boards, cornices and mouldings, doors and windows with their frames, curtains and blinds, radiators, pipes, sockets and switches, lamps, pictures and posters, mirrors, shelves, furniture, kitchen units, appliances, plants, people, animals, objects, and what is seen through a window or an open door.
-Furniture, plants and objects in front of a wall are black: cut them out of the wall precisely, and paint the small pieces of wall seen between them.`
+- ceiling, sloping parts finished like the ceiling included: pure blue #0000FF, all of it, between the beams and around the lamps;
+- floor of the room, whatever its covering: pure yellow #FFFF00, up to the skirting boards and around the feet of the furniture. A rug lying on it is an object, not the floor;
+- woodwork that is usually painted together: interior doors with their frames, cupboard doors built into a wall, skirting boards: pure green #00FF00. Not the windows;
+- pure black #000000: everything else: beams, cornices, windows with their frames and sills, curtains and blinds, radiators, pipes, sockets and switches, lamps, pictures and posters, mirrors, shelves, furniture, kitchen units, appliances, plants, people, animals, objects, and what is seen through a window or an open door.
+Furniture, plants and objects in front of a wall or standing on the floor are black: cut them out precisely, and paint the small pieces of wall or floor seen between them.`
 
-const ROOM_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, the ceiling and the floor are entirely black, and every door, window, picture and piece of furniture is black.'
+const ROOM_CHECK = 'Check before finishing: the colour of the walls changes exactly along each corner between two walls, the whole ceiling is blue, the whole floor is yellow, doors and skirting boards are green, and every window, picture, rug and piece of furniture is black.'
 
 const coloursOf = (inside?: boolean) => (inside ? [ROOM_COLORS, ROOM_CHECK] : [SEGMENT_COLORS, SEGMENT_CHECK])
 
@@ -62,9 +65,10 @@ ${coloursOf(inside).join('\n')}`
 
 /**
  * Le même repérage, en suivant les choix déjà faits sur une photo prise d'un autre angle. Chaque mur y garde sa couleur :
- * c'est elle qui dira, au retour, lesquels ont été laissés tels quels.
+ * c'est elle qui dira, au retour, lesquels ont été laissés tels quels. `wallsOnly` : l'autre pièce date d'avant la 0.10, son plafond
+ * et son sol n'y sont en noir que parce que personne ne les a cherchés.
  */
-export const segmentLikePrompt = (base: boolean, inside?: boolean) => `Call the image_gen tool exactly once, as an edit of image 1, and give it the three images. Then answer with the JSON {"libelle":"ok"}.
+export const segmentLikePrompt = (base: boolean, inside?: boolean, wallsOnly = false) => `Call the image_gen tool exactly once, as an edit of image 1, and give it the three images. Then answer with the JSON {"libelle":"ok"}.
 
 Pass everything below to image_gen word for word, without summarising: every colour rule matters.
 
@@ -83,7 +87,7 @@ Image 3 wins over these rules, and over the left to right order. ${inside
 - a wall face or a roof that has a colour in image 3 gets exactly that same colour in image 1, wherever it stands in image 1;
 - a wall face or a roof that image 2 does not show gets one of the wall or roof colours that image 3 does not use;
 - two roofs or two walls that share a colour in image 3 keep it, even if they are at different heights;`}
-- a surface that is black in image 3 was left out by the owner: the same one is entirely black in image 1 too.
+- a ${wallsOnly ? 'wall' : 'surface'} that is black in image 3 was left out by the owner: the same one is entirely black in image 1 too.${wallsOnly ? ' Image 3 says nothing about the ceiling, the floor, the doors and the skirting boards: paint them in image 1 with their colours.' : ''}
 ${coloursOf(inside)[1]}`
 
 export const VARIANTS: Record<number, { title: string; prompt: string }> = {
@@ -179,6 +183,36 @@ const TRADE: Record<Zone, { what: string; ignore: string; area: string; rules: s
       'Furniture, pictures, lamps, plants and objects stay in front of the wall, exactly where they are, with their shadows on the new finish.',
     ],
   },
+  plafond: {
+    what: 'ceiling finish',
+    ignore: 'walls, floor, furniture, light and shape of the room',
+    area: 'the whole ceiling of the room visible in image 1. The walls are not treated.',
+    rules: [
+      'Only the ceiling receives the finish. Beams, cornices, lamps, ceiling roses and walls stay as they are.',
+      'The new finish covers the old one entirely: no old colour, crack or stain shows through. Paint is one even colour, that only varies with the light of image 1.',
+      'Boards and panels have a realistic scale, compared with the doors. Their lines run straight from one wall to the other and follow the perspective of the ceiling.',
+    ],
+  },
+  plancher: {
+    what: 'floor covering',
+    ignore: 'walls, skirting boards, rugs, furniture, light and shape of the room',
+    area: 'the whole floor of the room visible in image 1, under and between the furniture. Rugs are not treated.',
+    rules: [
+      'Only the floor covering changes. The floor keeps its level and its outline, and meets walls, skirting boards and door sills cleanly.',
+      'Realistic scale: compare the width of the boards or tiles with a door, about 83 cm wide. Units get smaller with distance, and their lines follow the perspective of the room towards one vanishing point.',
+      'Boards run along the length of the room unless told otherwise. Tiles are laid square to the walls.',
+      'Furniture, rugs and objects stay exactly where they are, with their feet on the new floor, their shadows and their faint reflections. The light coming from the windows falls on the new floor as in image 1.',
+    ],
+  },
+  boiserie: {
+    what: 'finish of the interior doors and skirting boards',
+    ignore: 'shape of the doors, walls, floor and furniture',
+    area: 'the interior doors with their frames and the skirting boards visible in image 1. Windows are not treated.',
+    rules: [
+      'Only colour and surface change. Shape, panels, mouldings, hinges, handles and glass stay exactly as they are, and a door that is open or closed stays so.',
+      'The old colour must not show through, unless the finish is natural wood. Keep the light and shadows of image 1 on the new surface.',
+    ],
+  },
 }
 
 /** Consignes saisies par l'utilisateur : de la plus générale à la plus précise. */
@@ -194,38 +228,38 @@ function wishes(p: Project, view: View, m: Material, samples: number, inside: bo
   return `Client instructions, in French.${inside ? ' They' : ' Some may concern another part of the house: ignore those. The others'} take priority over the defaults below; when two of them conflict, the last one wins:\n${lines.join('\n')}`
 }
 
-const ROOM_LOCK = `Keep everything else strictly unchanged, pixel for pixel where possible: camera position, framing and aspect ratio, shape of the room, ceiling, floor, every wall that is not being replaced, doors, windows and what is seen through them, curtains, radiators, sockets, lamps, pictures, mirrors, furniture, plants, objects, people, animals, light direction, brightness and cast shadows. Everything in front of the treated wall stays in front of it. No text, no border, nothing added to the room.`
+const ROOM_LOCK = `Keep everything else strictly unchanged, pixel for pixel where possible: camera position, framing and aspect ratio, shape of the room, every wall, ceiling, floor or door that is not being replaced, windows and what is seen through them, curtains, radiators, sockets, lamps, pictures, mirrors, furniture, plants, objects, people, animals, light direction, brightness and cast shadows. Everything in front of the treated surface stays in front of it. No text, no border, nothing added to the room.`
 
 const HOUSE_LOCK = `Keep everything else strictly unchanged, pixel for pixel where possible: camera position, framing and aspect ratio, building shape, every surface that is not being replaced, openings, chimneys, gutters, lamps, plants, objects, animals, vehicles, sky, light direction and cast shadows. Plants and objects in front of the treated surface stay in front of it. No text, no border, no people added.`
 
-const lockOf = (zone: Zone) => (zone === 'interieur' ? ROOM_LOCK : HOUSE_LOCK)
+const lockOf = (zone: Zone) => (isIndoor(zone) ? ROOM_LOCK : HOUSE_LOCK)
 
 /** Quand il y a des photos, elles sont la seule source : ni le nom du matériau, ni ses mots ne doivent les contredire. */
 const samplesRole = (from: number, count: number, m: Material, zone: Zone) => {
   const { what, ignore } = TRADE[zone]
   if (!count) return `No reference photo. The new ${what} is ${quote(m.name)}: rely on this name and on the client instructions, and show the usual appearance of this product.`
   const which = count > 1 ? `Images ${from} to ${from + count - 1}: reference photos` : `Image ${from}: reference photo`
-  return `${which} of the new ${what}. ${count > 1 ? 'They are' : 'It is'} the only source for this material: reproduce the very texture you see there. It may be a sample or another ${zone === 'interieur' ? 'room' : 'building'}: take ONLY the material (what it is made of, colour, shape and size of the units, relief, joints, sheen, how much of the old surface stays visible) and ignore the ${ignore}.
-Before editing, look at it closely and write in the image prompt exactly what you see of this material, with its precise colour. Do not assume the usual material of this kind of ${zone === 'interieur' ? 'room' : 'house'}, and do not keep the colour or pattern of the old ${what}.`
+  return `${which} of the new ${what}. ${count > 1 ? 'They are' : 'It is'} the only source for this material: reproduce the very texture you see there. It may be a sample or another ${isIndoor(zone) ? 'room' : 'building'}: take ONLY the material (what it is made of, colour, shape and size of the units, relief, joints, sheen, how much of the old surface stays visible) and ignore the ${ignore}.
+Before editing, look at it closely and write in the image prompt exactly what you see of this material, with its precise colour. Do not assume the usual material of this kind of ${isIndoor(zone) ? 'room' : 'house'}, and do not keep the colour or pattern of the old ${what}.`
 }
 
 const maskRole = (n: number) => `Image ${n}: mask of image 1, same framing. White = the only area that changes. Black = must stay identical to image 1. Never draw the mask itself.`
 
 /** Une autre photo de la maison, où ce matériau est déjà posé et accepté. */
 const likeRole = (n: number, zone: Zone, corrections: string[]) => `
-Image ${n}: this same ${zone === 'interieur' ? 'room' : 'house'} from another angle, with the new ${TRADE[zone].what} already in place and approved by the client. It is the authority for the result. Match it exactly, as if both photos had been taken on the same day after the works: same colour, same share of old surface left visible, same size of units, same joints, same relief.
-${zone === 'interieur' ? `Every wall that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too. A pattern keeps the same size, compared with the doors.` : `Every part of the house that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too, side wings and returns included, even where the old surface looks different.`}
+Image ${n}: this same ${isIndoor(zone) ? 'room' : 'house'} from another angle, with the new ${TRADE[zone].what} already in place and approved by the client. It is the authority for the result. Match it exactly, as if both photos had been taken on the same day after the works: same colour, same share of old surface left visible, same size of units, same joints, same relief.
+${isIndoor(zone) ? `Every part of the room that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too. A pattern keeps the same size, compared with the doors.` : `Every part of the house that carries the new ${TRADE[zone].what} in image ${n} carries it in image 1 too, side wings and returns included, even where the old surface looks different.`}
 Take nothing else from image ${n}: framing, camera position, light and shadows come from image 1.${corrections.length ? `\nCorrections the client asked for, in French, already applied in image ${n}: ${corrections.map(quote).join(' ')}` : ''}`
 
 /** `like` : le rendu à reprendre à l'identique, avec les corrections déjà demandées dessus. */
 export const renderPrompt = (p: Project, view: View, m: Material, zone: Zone, variant: number, samples: number, masked: boolean, like?: { corrections: string[] }) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the requested JSON.
 
-Image 1: photo of the ${zone === 'interieur' ? `room to edit (${quote(view.name)})` : `building to edit (facade ${quote(view.name)})`}.${masked ? `\n${maskRole(2)}` : ''}
+Image 1: photo of the ${isIndoor(zone) ? `room to edit (${quote(view.name)})` : `building to edit (facade ${quote(view.name)})`}.${masked ? `\n${maskRole(2)}` : ''}
 ${samplesRole(masked ? 3 : 2, samples, m, zone)}${like ? likeRole((masked ? 3 : 2) + samples, zone, like.corrections) : ''}
 
-Task: show this ${zone === 'interieur' ? 'room' : 'building'} once the new ${TRADE[zone].what} is in place, as a realistic photograph ${zone === 'interieur' ? 'a decorator' : 'an engineering office'} can discuss with its client.
+Task: show this ${isIndoor(zone) ? 'room' : 'building'} once the new ${TRADE[zone].what} is in place, as a realistic photograph ${isIndoor(zone) ? 'a decorator' : 'an engineering office'} can discuss with its client.
 
-${wishes(p, view, m, samples, zone === 'interieur')}
+${wishes(p, view, m, samples, isIndoor(zone))}
 
 Defaults, unless the instructions above say otherwise:
 - Area: ${masked ? 'exactly the white area of the mask, all of it.' : TRADE[zone].area}
@@ -240,8 +274,8 @@ const CLOSE = ' All images of the house are the same close-up, cut out of a wide
 
 export const correctionPrompt = (view: View, m: Material, zone: Zone, correction: string, samples: number, area: boolean) => `Call the image_gen tool exactly once, as an edit of image 1. Then answer with the requested JSON.
 
-Image 1: current visualisation of the ${zone === 'interieur' ? 'room' : 'facade'} ${quote(view.name)} with a new ${TRADE[zone].what}. This is the image to correct.
-Image 2: the original photo of the same ${zone === 'interieur' ? 'room' : 'facade'}, before works. Use it to restore anything that must go back to its original state.${area ? `${CLOSE}\n${maskRole(3)}` : ''}
+Image 1: current visualisation of the ${isIndoor(zone) ? 'room' : 'facade'} ${quote(view.name)} with a new ${TRADE[zone].what}. This is the image to correct.
+Image 2: the original photo of the same ${isIndoor(zone) ? 'room' : 'facade'}, before works. Use it to restore anything that must go back to its original state.${area ? `${CLOSE}\n${maskRole(3)}` : ''}
 ${samplesRole(area ? 4 : 3, samples, m, zone)}
 
 Task: apply only this correction requested by the client, in French, and change nothing else:

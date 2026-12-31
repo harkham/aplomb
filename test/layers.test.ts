@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import sharp from 'sharp'
+import { complete } from '../shared/pans.ts'
 import { CODE_STEP, zoneCode, type Layer, type Picture } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-layers-'))
@@ -40,23 +41,33 @@ test('with more roofs than colours, the one that changes keeps its colour in the
   assert.equal(off.length, 4, 'the roofs left as they are share what remains')
 })
 
-test('in a room, only the walls count: one part per face, whole behind a sofa', async () => {
+test('in a room, each wall is one part, whole behind a sofa, and so are the ceiling and the floor', async () => {
   const walls = [shape('0,50 500,50 500,550 0,550', '#f00'), shape('500,50 900,50 900,550 500,550', '#f0f')]
-  // A sofa hides the foot of the first wall from side to side, and a door goes up to its ceiling. The floor is not black, as it should be.
-  const rest = [shape('200,50 330,50 330,600 200,600', '#000'), shape('0,560 900,560 900,600 0,600', '#ff0')]
+  // A cupboard goes up to the ceiling and hides the wall and the floor behind it. The door is green.
+  const rest = [shape('0,0 900,0 900,48 0,48', '#00f'), shape('0,552 900,552 900,600 0,600', '#ff0'), shape('600,300 680,300 680,550 600,550', '#0f0'), shape('200,50 330,50 330,600 200,600', '#000')]
   const pans = await pansFromSegments(await map(...walls, ...rest), { width, height }, { room: true })
   const at = (x: number, y: number) => pans.ids[y * width + x]
   assert.deepEqual([at(100, 300), at(700, 300)].map((id) => pans.zones[id]), [zoneCode('interieur'), zoneCode('interieur')])
-  assert.equal(at(100, 300), at(420, 300), 'one wall on both sides of the door')
+  assert.equal(at(100, 300), at(420, 300), 'one wall on both sides of the cupboard')
   assert.notEqual(at(100, 300), at(700, 300))
-  assert.ok(!at(265, 300) && !at(450, 590), 'neither the door nor the floor')
+  assert.equal(at(265, 300), 0, 'not the cupboard')
+  assert.deepEqual([at(450, 20), at(640, 400), at(100, 580)].map((id) => pans.zones[id]), (['plafond', 'boiserie', 'plancher'] as const).map(zoneCode))
+  assert.equal(at(100, 580), at(800, 580), 'one floor, although the cupboard cuts it in two')
 
   pans.off[at(700, 300)] = 1
   fs.mkdirSync(path.dirname(filePath('room', 'x')), { recursive: true })
   const layer: Layer = { id: 'zones', pictureId: 'photo', status: 'done', ...(await writeLayer('room', pans)) }
   const model = await segmentsOf('room', layer, { id: 'photo', width, height } as Picture, true)
   const again = await pansFromSegments(model.image, { width, height }, { ...model, room: true })
-  assert.deepEqual([100, 700].map((x) => again.off[again.ids[300 * width + x]]), [0, 1], 'the wall left as it is stays so on the next photo')
+  assert.deepEqual([100, 800].map((x) => again.off[again.ids[300 * width + x]]), [0, 1], 'the wall left as it is stays so on the next photo')
+  assert.equal(again.zones[again.ids[20 * width + 450]], zoneCode('plafond'))
+
+  // Seen before ceilings were looked for: the walls keep their numbers and what was decided about them, and only gain the rest.
+  const walled = { ...pans, ids: pans.ids.map((id) => (pans.zones[id] === zoneCode('interieur') ? id : 0)) }
+  const whole = complete(walled, again, (['plafond', 'plancher'] as const).map(zoneCode))
+  assert.deepEqual([at(100, 300), at(800, 300)], [100, 800].map((x) => whole.ids[300 * width + x]))
+  assert.equal(whole.off[at(800, 300)], 1)
+  assert.deepEqual([[450, 20], [640, 400], [100, 580]].map(([x, y]) => whole.zones[whole.ids[y * width + x]]), [zoneCode('plafond'), 0, zoneCode('plancher')])
 })
 
 test('zones saved before each building had its number get one, in a new file', async () => {

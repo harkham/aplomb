@@ -81,4 +81,46 @@ export const PAINTS: Record<Zone, { color: string; name: string }[]> = {
     #f0dfae jaune paille
     #cf9f45 jaune ocre
   `),
+  plafond: list(`
+    #f6f5f1 blanc
+    #efe9dc blanc cassé
+    #e4d9c5 lin
+    #dcdddb gris perle
+    #cfdbe0 bleu ciel
+    #8ba5b3 bleu gris
+    #22384d bleu nuit
+    #c3ccb6 vert tilleul
+    #ecd8cd rose poudré
+    #3a4045 anthracite
+  `),
+  plancher: list(`
+    #d8c9ad bois blanchi
+    #bf9a68 chêne clair
+    #9c7044 chêne doré
+    #7a5334 noyer
+    #4a3226 bois foncé
+    #a39b8e bois grisé
+    #a9583c terre cuite
+    #b9b7b1 gris clair
+    #6f7072 gris
+    #37393b anthracite
+  `),
+  boiserie: list(`
+    #f6f5f1 blanc
+    #efe9dc blanc cassé
+    #e4d9c5 lin
+    #b9a68e taupe clair
+    #dcdddb gris perle
+    #a9adad gris clair
+    #6c7376 gris ardoise
+    #3a4045 anthracite
+    #17181a noir
+    #8ba5b3 bleu gris
+    #2f5d6b bleu canard
+    #22384d bleu nuit
+    #98a68b vert sauge
+    #2f4a3e vert sapin
+    #b3654a terracotta
+    #6b2b35 bordeaux
+  `),
 }

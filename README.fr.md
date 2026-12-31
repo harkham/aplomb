@@ -46,7 +46,7 @@ n'est nécessaire. Tout le reste tourne sur votre ordinateur, dans un seul progr
 
 ### Changer une partie, garder le reste de la photo
 
-Choisissez un mur, le toit, les volets ou le sol, puis l'une des 41 finitions du catalogue, ou la photo d'un produit vu en
+Choisissez un mur, le toit, les volets ou le sol, puis l'une des 51 finitions du catalogue, ou la photo d'un produit vu en
 magasin. Seule cette partie change : partout ailleurs, votre photo reste telle quelle. Une fois créée, une finition se
 combine avec les autres instantanément. Le nuancier repeint un mur ou des volets tout de suite, sans toucher à votre quota
 ChatGPT.
@@ -58,9 +58,10 @@ Ce que vous avez fait sur une photo se reprend sur une autre photo du même côt
 
 ### Peindre et tapisser une pièce
 
-Faites un dossier pour une pièce, et Aplomb repère ses murs derrière les meubles, les cadres et les rideaux. Peignez-les de
-n'importe quelle couleur tout de suite, sans toucher à votre quota, ou essayez un papier peint, un lambris, une chaux ou un
-carrelage : du catalogue, ou d'après la photo d'un rouleau vu en magasin. Un mur peut être bleu et les autres tapissés de
+Faites un dossier pour une pièce, et Aplomb repère ses murs, son plafond, son sol et ses portes derrière les meubles.
+Peignez-les de n'importe quelle couleur tout de suite, sans toucher à votre quota, et comparez jusqu'à quatre couleurs côte à
+côte. Ou essayez un papier peint, un lambris, un carrelage ou un parquet : du catalogue, ou d'après la photo d'un produit vu en
+magasin. Un mur peut être bleu et les autres tapissés de
 fleurs. Le fond d'un papier peint change aussi de couleur, et ses motifs restent.
 
 ### Comparer des projets complets, avec leur budget

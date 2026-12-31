@@ -1,5 +1,5 @@
 import {
-  anglesOf, isChanged, isDated, isMisread, layerOf, pansOf, partsOf, rootOf, todayOf,
+  anglesOf, isChanged, isDated, isMisread, lacksRest, layerOf, pansOf, partsOf, rootOf, todayOf,
   type Angle, type Layer, type Part, type Project, type Render, type Retouch, type View, type Zone,
 } from './types.ts'
 
@@ -63,22 +63,27 @@ export function mostSeen(layer: Layer | undefined, zone: Zone, parts: Part[]): P
   return parts.reduce<Part | undefined>((best, x) => (share(x) > share(best) ? x : best), undefined)
 }
 
+/** Cette photo de la pièce n'a que ses murs, et l'autre change aussi le plafond, le sol ou les portes : il faut d'abord les y repérer. */
+export const needsRest = (view: View, layer: Layer | undefined, parts: Part[]) =>
+  lacksRest(view, layer) && parts.some((x) => x.zone !== 'interieur' && !layer!.shares[x.zone] && !layer!.left?.includes(x.zone))
+
 /** Combien d'images l'IA devra créer, au plus. Les teintes et ce qui existe déjà ne coûtent rien. */
 export function imagesFor(p: Project, from: Angle, to: Angle): number {
   const { parts, elements } = changesOf(p, from)
   let base = todayOf(to.base).id
   const found = layerOf(to.view, todayOf(to.base))
   const layer = isMisread(to.view, found) ? undefined : found
-  const renders = new Set(parts.filter((x) => x.render && (!layer?.file || layer.shares[x.zone]) && !sameRender(p, to, x.render)).map((x) => x.render!.id))
+  const rest = needsRest(to.view, layer, parts)
+  const renders = new Set(parts.filter((x) => x.render && (!layer?.file || rest || layer.shares[x.zone]) && !sameRender(p, to, x.render)).map((x) => x.render!.id))
   const placed = elements.filter((e) => {
     const known = sameElement(p, to, e, base)
     if (known) base = known.picture!.id
     return !known
   })
-  return (layer?.file ? 0 : 1) + renders.size + placed.length
+  return (layer?.file && !rest ? 0 : 1) + renders.size + placed.length
 }
 
-/** Tout ce qui change sur la première photo est déjà pareil sur la seconde. */
+/** Tout ce qui change sur la première photo est déjà pareil sur la seconde. Dans une pièce, la seconde peut en montrer plus : cela lui reste. */
 export function isSame(p: Project, from: Angle, to: Angle): boolean {
   if (!isChanged(p, to)) return false
   const [a, b] = [changesOf(p, from), changesOf(p, to)]
@@ -89,5 +94,5 @@ export function isSame(p: Project, from: Angle, to: Angle): boolean {
   const spread = (x: Part, y: Part) => (x.pans ? !!y.pans || pansOf(layer!, x.zone).length < 2 : !y.pans)
   return a.elements.length === b.elements.length
     && parts.every((x) => b.parts.some((y) => alike(x, y) && spread(x, y)))
-    && b.parts.every((y) => parts.some((x) => alike(x, y)))
+    && (!!to.view.inside || b.parts.every((y) => parts.some((x) => alike(x, y))))
 }

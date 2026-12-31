@@ -449,7 +449,8 @@ app.delete('/api/projects/:id/views/:vid/assemblies/:aid', (c) => {
 // Zones d'une photo
 app.post('/api/projects/:id/photos/:pid/layer/detect', (c) => {
   const p = projectOf(c)
-  detectZones(p, photoOf(p, c))
+  // « reste » : garder les murs d'une pièce, et n'ajouter que ce qui n'avait pas été cherché.
+  detectZones(p, photoOf(p, c), c.req.query('reste') === '1')
   return c.json(save(p))
 })
 app.delete('/api/projects/:id/photos/:pid/layer/detect', (c) => {
@@ -616,7 +617,7 @@ app.post('/api/projects/:id/renders', async (c) => {
     const material = pick(p.materials, x.materialId, 'Ce matériau')
     if (material.surface !== surfaceOf(x.zone)) throw fail(400, `« ${material.name} » ne se pose pas sur ${ZONE_INFO[x.zone].the}.`)
     // Même si d'anciennes zones en parlent : le dossier a pu changer de sorte depuis.
-    if (!zonesIn(angle.view).includes(x.zone)) throw fail(400, `${angle.view.inside ? 'Dans une pièce, seuls les murs intérieurs' : 'Les murs intérieurs ne se voient que dans une pièce : seules les parties vues du dehors'} peuvent changer.`)
+    if (!zonesIn(angle.view).includes(x.zone)) throw fail(400, `${ZONE_INFO[x.zone].name} : cela ne se voit que ${angle.view.inside ? 'du dehors' : 'dans une pièce'}.`)
     const layer = layerOf(angle.view, angle.base)
     if ((layer?.file || x.zone === 'soubassement') && !layer?.shares[x.zone]) {
       throw fail(400, `Les zones de cette photo ne comprennent pas ${ZONE_INFO[x.zone].the}. Dessinez d'abord cette partie.`)
