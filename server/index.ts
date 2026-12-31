@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
+import sharp from 'sharp'
 import { serve, type HttpBindings } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
@@ -9,15 +10,15 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
-import { addPhoto, CATALOG, kindOf, makeOwn, ownName, SAMPLE } from '../shared/catalog.ts'
+import { addPhoto, CATALOG, kindOf, makeOwn, ownName, SAMPLE, type CatalogItem } from '../shared/catalog.ts'
 import { newFiling, piecesOf } from '../shared/filing.ts'
 import { lookOf, tidy } from '../shared/looks.ts'
 import { montage } from '../shared/montage.ts'
 import { isClean, type Point, type Quad } from '../shared/plan.ts'
 import { isColor, readTint } from '../shared/tint.ts'
 import {
-  angleOf, anglesOf, isBusy, jobsOf, layerOf, MAX_VARIANTS, pansOf, partsOf, rootOf, SURFACES, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES, zonesIn,
-  type Angle, type Filing, type Gauge, type Look, type Own, type Picks, type Picture, type Project, type Reach, type Scale, type Scene, type Spot, type Surface, type Tint, type Tints, type Variant, type View, type Zone,
+  angleOf, anglesOf, isBusy, isMisread, jobsOf, layerOf, MAX_VARIANTS, pansOf, partsOf, rootOf, SURFACES, surfaceOf, todayOf, versionsOf, ZONE_INFO, ZONES, zonesIn,
+  type Angle, type Filing, type Gauge, type Look, type Material, type Own, type Picks, type Picture, type Project, type Reach, type Scale, type Scene, type Spot, type Surface, type Tint, type Tints, type Variant, type View, type Zone,
 } from '../shared/types.ts'
 import { canCopy, changesOf } from '../shared/same.ts'
 import { isMaquette, type Finishes, type Maquette, type Patch } from '../shared/maquette.ts'
@@ -27,6 +28,7 @@ import { buildPdf, buildZip, safeName, sheetsOf, wholeOf, type Scope } from './e
 import { buildFiling, buildFilingZip, facadeOf, isPiece, straightFacade } from './filing.ts'
 import { copiesOf, emptyTrash, listTrash, restoreCopy, restoreTrash, startCopies, trashProject } from './copies.ts'
 import { summaryOf } from './home.ts'
+import { applyModel } from './model.ts'
 import { storePicture } from './images.ts'
 import {
   assemble, cancel, copyChanges, correctRender, createRenders, detectZones, placeElement, retouch, runAssembly, runRender, runRetouch, saveLayer, showVersion, stopLayer, undoCopy,
@@ -249,7 +251,9 @@ app.put('/api/projects/:id/maquette', async (c) => {
   const old = p.maquette?.patches ?? {}
   const same = (a: Patch, b?: Patch) => !!b && JSON.stringify([a.photo, a.quad]) === JSON.stringify([b.photo, b.quad])
   const patches = Object.fromEntries(Object.entries(m.patches).map(([k, x]) => [k, { ...x, picture: same(x, old[k]) ? old[k].picture : undefined }]))
-  p.maquette = { ...m, patches, looks: p.maquette ? p.maquette.looks : finishesOf(m, m.looks) }
+  // Ses vues ne montreraient plus la même maison : la page en refera.
+  for (const f of p.maquette?.guides ?? []) dropFile(p, f)
+  p.maquette = { ...m, guides: undefined, patches, looks: p.maquette ? p.maquette.looks : finishesOf(m, m.looks) }
   for (const x of Object.values(old)) dropPicture(p, x.picture)
   return c.json(save(p))
 })
@@ -269,6 +273,43 @@ app.patch('/api/projects/:id/maquette', async (c) => {
   const p = projectOf(c)
   if (!p.maquette) throw fail(404, "Ce projet n'a pas de maquette.")
   p.maquette.looks = finishesOf(p.maquette, (await body(c)).looks)
+  return c.json(save(p))
+})
+/** Reporte sur des photos les choix faits sur la maquette. `vue` : deux images où chaque bâtiment porte sa lettre, faites par la page. */
+app.post('/api/projects/:id/maquette/photos', async (c) => {
+  const p = projectOf(c)
+  const m = p.maquette
+  if (!m) throw fail(404, "Ce projet n'a pas de maquette.")
+  if (!Object.values(m.looks).some((x) => Object.keys(x).length)) throw fail(400, "Changez d'abord quelque chose sur la maquette.")
+  const form = await c.req.parseBody({ all: true })
+  const wanted = (() => { try { return JSON.parse(String(form.to)) as unknown } catch { return [] } })()
+  const angles = (Array.isArray(wanted) ? wanted : []).map((id) => angleIn(p, text(id)))
+  if (!angles.length) throw fail(400, 'Choisissez au moins une photo.')
+  for (const { view, base } of angles) {
+    const layer = layerOf(view, base)
+    if (view.inside || !layer?.file || isMisread(view, layer)) throw fail(400, `Détectez d'abord les zones de « ${view.name} », vu du dehors.`)
+  }
+  const views = [form.vue].flat().filter((x): x is File => x instanceof File && x.size > 0).slice(0, 2)
+  if (views.length) {
+    const guides = await Promise.all(views.map(async (x) => {
+      const file = `${newId()}-maquette.jpg`
+      await sharp(Buffer.from(await x.arrayBuffer())).resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 88 }).toFile(filePath(p.id, file)).catch(() => { throw fail(400, 'Vue de la maquette illisible.') })
+      return file
+    }))
+    for (const f of m.guides ?? []) dropFile(p, f)
+    m.guides = guides
+  }
+  if (!m.guides?.length) throw fail(400, 'Rouvrez la vue 3D, puis recommencez.')
+  // Un matériau du catalogue essayé en 3D devient un matériau du projet : une photo ne peut porter que ceux-là.
+  for (const look of Object.values(m.looks)) {
+    for (const [zone, f] of Object.entries(look)) {
+      const item = f.from?.startsWith('c:') && CATALOG.find((x) => x.id === f.from!.slice(2))
+      if (item) f.from = `m:${(p.materials.find((x) => x.surface === surfaceOf(zone as Zone) && x.name === item.name) ?? (await addFromCatalog(p, item))).id}`
+      // Supprimé depuis : seule sa teinte reste.
+      else if (f.from && !p.materials.some((x) => `m:${x.id}` === f.from)) delete f.from
+    }
+  }
+  for (const root of new Set(angles.map((a) => a.root))) applyModel(p, root)
   return c.json(save(p))
 })
 const stopJobs = (p: Project) => { for (const job of [...p.renders, ...p.views.flatMap(jobsOf)]) cancel(job.id) }
@@ -535,6 +576,13 @@ app.delete('/api/projects/:id/photos/:pid/retouches/:tid', async (c) => {
 
 // Matériaux
 const SAMPLES = path.resolve(import.meta.dirname, '../web/public/catalogue')
+async function addFromCatalog(p: Project, x: CatalogItem): Promise<Material> {
+  const sample = await storePicture(p.id, fs.readFileSync(path.join(SAMPLES, `${x.id}.jpg`)), SAMPLE)
+  if (x.surface === 'element') sample.cutout = true
+  const m: Material = { id: newId(), surface: x.surface, name: x.name, notes: x.notes, photos: [sample], price: null, size: x.size, surround: x.surround }
+  p.materials.push(m)
+  return m
+}
 app.post('/api/projects/:id/materials', async (c) => {
   const p = projectOf(c)
   // Une photo suffit : le nom viendra d'elle, au premier rendu.
@@ -542,9 +590,7 @@ app.post('/api/projects/:id/materials', async (c) => {
   const b = photo ? await c.req.parseBody() : await body(c)
   const model = CATALOG.find((x) => x.id === b.catalogId)
   if (model) {
-    const sample = await storePicture(p.id, fs.readFileSync(path.join(SAMPLES, `${model.id}.jpg`)), SAMPLE)
-    if (model.surface === 'element') sample.cutout = true
-    p.materials.push({ id: newId(), surface: model.surface, name: model.name, notes: model.notes, photos: [sample], price: null, size: model.size, surround: model.surround })
+    await addFromCatalog(p, model)
     return c.json(save(p))
   }
   const surface = SURFACES.includes(b.surface as Surface) ? (b.surface as Surface) : 'mur'

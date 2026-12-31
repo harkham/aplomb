@@ -392,6 +392,33 @@ Pour chaque numéro de la photo 1, donne le numéro de la photo 2 qui est sur le
 - Réponds 0 si ce bâtiment ne se voit pas sur la photo 2, ou en cas de doute.
 Réponds uniquement avec le JSON demandé.`
 
+/** Avant de reporter les choix de la maquette 3D : quel bâtiment montre chaque mur et chaque toit de la photo ? */
+export const BUILDING_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['reperes', 'batiments'],
+  properties: {
+    reperes: { type: 'array', items: { type: 'string' }, description: "D'abord : d'où la photo est prise par rapport à la maquette, puis chaque bâtiment qu'on y voit et ce qui permet de le reconnaître (hauteur, cheminées, lucarnes, portes, angles)." },
+    batiments: {
+      type: 'array',
+      description: 'Une ligne par numéro de la photo.',
+      items: { type: 'object', additionalProperties: false, required: ['numero', 'lettre'], properties: { numero: { type: 'integer' }, lettre: { type: 'string', description: "La lettre du bâtiment, ou « ? » s'il n'est pas dans la maquette, ou en cas de doute." } } },
+    },
+  },
+}
+export const buildingPrompt = (parts: { letter: string; name: string }[], walls: number[], roofs: number[], guides: number) => `Tu reçois la photo d'une propriété, puis ${guides > 1 ? `${guides} vues` : 'une vue'} de sa maquette 3D. N'utilise aucun outil.
+Image 1 : la photo. Des parties y sont entourées en magenta et portent un numéro blanc sur un rond noir.
+Image 2 : la maquette vue d'en haut, depuis la route.${guides > 1 ? ' Image 3 : la maquette vue du ciel, la route en bas.' : ''} Chaque bâtiment y porte une lettre sur un rond jaune. La maquette est simplifiée : les volumes, les portes et les fenêtres sont à leur place, les plantes et les couleurs ne le sont pas.
+${parts.map((x) => `- ${x.letter} : ${x.name}`).join('\n')}
+${[walls.length && `Murs de la photo : ${walls.join(', ')}.`, roofs.length && `Toits de la photo : ${roofs.join(', ')}.`].filter(Boolean).join(' ')}
+
+Pour chaque numéro, donne la lettre du bâtiment auquel appartient ce mur ou ce toit.
+- Trouve d'abord d'où la photo est prise : quels bâtiments se touchent, lesquels se font face, de quel côté est la route. Vu de l'autre côté, la gauche et la droite s'inversent.
+- Compare les hauteurs, les cheminées, les lucarnes, le nombre et la place des portes et des fenêtres.
+- Un toit et le mur qu'il couvre sont du même bâtiment. Plusieurs numéros peuvent avoir la même lettre.
+- Réponds « ? » si ce mur ou ce toit n'est pas dans la maquette, ou en cas de doute.
+Réponds uniquement avec le JSON demandé.`
+
 export const CORNERS = ['haut_gauche', 'haut_droit', 'bas_droit', 'bas_gauche'] as const
 /** Avant de reprendre un élément sur une autre photo : où est ce même endroit du mur ? */
 export const PLACE_SCHEMA = {

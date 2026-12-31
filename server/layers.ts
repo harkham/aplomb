@@ -556,6 +556,19 @@ export async function carryLooks(projectId: string, from: string, to: Pick<Layer
   for (const look of mixed) Object.assign(look, tidy({ ...look, own: carry(look.own, origins) }, to.pans))
 }
 
+/** De même pour le bâtiment de la maquette que montre chaque pan. Complète `to.pans`. */
+export async function carryParts(projectId: string, from: string, to: Pick<Layer, 'file' | 'pans'>, pans: Layer['pans']) {
+  if (!pans?.some((x) => x.part !== undefined) || from === to.file) return
+  const [a, b] = [from, to.file!].map((file) => filePath(projectId, file))
+  const { width, height } = await sharp(b).metadata()
+  const [old, next] = await Promise.all([a, b].map((file) => readPans(file, { width, height })))
+  const origins = originsOf(next, old)
+  for (const x of to.pans ?? []) {
+    const part = pans.find((y) => y.id === origins.get(x.id))?.part
+    if (part !== undefined) x.part = part
+  }
+}
+
 /** Reprend le calque d'une image pour une autre au cadrage identique (photo retouchée). */
 export async function copyLayer(projectId: string, from: Layer, pictureId: string): Promise<Layer> {
   const file = `${newId()}-calque.png`

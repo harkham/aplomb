@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { costText, missingText, totalOf } from '../../shared/prices.ts'
 import { PAINTS } from '../../shared/paints.ts'
-import { MAX_VARIANTS, OUTSIDE, partsOf, surfaceOf, ZONE_INFO, type Project, type Variant, type Zone } from '../../shared/types.ts'
-import { facesOf, type Face } from '../../shared/variants.ts'
+import { MAX_VARIANTS, OUTSIDE, partsOf, roundArea, surfaceOf, ZONE_INFO, type Project, type Variant, type Zone } from '../../shared/types.ts'
+import { costsOf, facesOf, type Face } from '../../shared/variants.ts'
 import { montage, useCodex, type Act } from './api.ts'
 import { Remarks, remarksOn } from './Share.tsx'
 import { EditableTitle, plural, Remove } from './ui.tsx'
@@ -63,7 +63,8 @@ function Card({ project: p, variant: x, faces, act }: { project: Project; varian
   const zones = OUTSIDE.filter((z) => z !== 'soubassement' || x.materials.soubassement || p.views.some((v) => v.layers.some((l) => l.shares.soubassement)))
   const missing = faces.reduce((n, f) => n + f.missing.length, 0)
   const running = faces.reduce((n, f) => n + f.running, 0)
-  const total = totalOf(faces.flatMap((f) => f.costs))
+  const { costs, roof } = useMemo(() => costsOf(p, x, faces), [p, x])
+  const total = totalOf(costs)
   const unmeasured = faces.filter((f) => f.unmeasured).map((f) => f.view.name)
   const mine = p.scenes.filter((s) => s.variantId === x.id)
   const shown = faces.filter((f) => partsOf(p, f.view, f.base, f.look).length || f.base.elements?.length)
@@ -109,6 +110,7 @@ function Card({ project: p, variant: x, faces, act }: { project: Project; varian
         })}
       </ul>
       {total ? <p className="total">Budget : {costText(total)}{total.missing.length > 0 && <small>{missingText(total.missing)}</small>}</p> : <p className="hint">Choisissez un matériau pour voir le budget.</p>}
+      {!!roof && <p className="hint">Toiture : environ {roundArea(roof)} m², mesurés sur la maquette 3D, versants cachés compris.</p>}
       {unmeasured.length > 0 && <p className="hint">Zones pas encore détectées, donc non comptées : {unmeasured.join(', ')}.</p>}
       {running > 0 && <p className="hint">Aplomb crée {plural(running, 'image')}. Vous pouvez continuer ailleurs.</p>}
       {missing > 0 && !asking && <button type="button" className="primary" onClick={() => setAsking(true)}>Créer {missing > 1 ? `les ${missing} images qui manquent` : "l'image qui manque"}</button>}

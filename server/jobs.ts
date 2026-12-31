@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isUnnamed } from '../shared/catalog.ts'
-import { finishOf, put, swapPick } from '../shared/looks.ts'
+import { finishOf, picksIn, put, swapPick } from '../shared/looks.ts'
 import { isClean, type Box, type Quad } from '../shared/plan.ts'
 import { complete } from '../shared/pans.ts'
 import { changesOf, mostSeen, needsRest, sameElement, sameRender } from '../shared/same.ts'
@@ -13,7 +13,7 @@ import {
 import { askCodex, NoAnswer } from './codex.ts'
 import { shrinkFor, storePicture } from './images.ts'
 import {
-  carryLooks, closeUp, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, pansFromSegments, putBack, readPans, segmentsOf, spotAround, spotOf, writeLayer,
+  carryLooks, carryParts, closeUp, compose, copyLayer, frameAround, isUntouched, layerAround, layerWithout, maskOf, mergeChanges, mergeInArea, pansFromSegments, putBack, readPans, segmentsOf, spotAround, spotOf, writeLayer,
   zoneMask,
 } from './layers.ts'
 import {
@@ -25,7 +25,7 @@ import { collage, locate, markPlace, numbered, outlined } from './warp.ts'
 
 const MAX_SAMPLES = 3
 /** Codex rend des images d'environ 1500 pixels : lui en envoyer de plus grandes ne sert à rien. */
-const PHOTO_SIDE = 1536
+export const PHOTO_SIDE = 1536
 const SAMPLE_SIDE = 1024
 /** Pour chercher un détail sur la photo entière. */
 const LOOK_SIDE = 2048
@@ -45,7 +45,7 @@ interface Job {
 }
 
 /** Suit un travail Codex du début à la fin et garde son état à jour dans le projet. Ne rejette jamais : l'échec se lit dans `job`. */
-function start(p: Project, key: string, job: Job, work: (signal: AbortSignal, onStart: () => void) => Promise<void>): Promise<void> {
+export function start(p: Project, key: string, job: Job, work: (signal: AbortSignal, onStart: () => void) => Promise<void>): Promise<void> {
   const ctrl = new AbortController()
   job.status = 'queued'
   delete job.error
@@ -79,7 +79,7 @@ function needImage(image: Buffer | null, text: string): Buffer {
 }
 
 /** Un dossier temporaire où préparer les images à envoyer, effacé ensuite quoi qu'il arrive. */
-async function inTemp<T>(work: (dir: string) => Promise<T>): Promise<T> {
+export async function inTemp<T>(work: (dir: string) => Promise<T>): Promise<T> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'aplomb-envoi-'))
   try {
     return await work(dir)
@@ -127,6 +127,8 @@ async function replaceLayer(p: Project, layer: Layer, next: Partial<Layer>) {
   // Un matériau posé sur le mauvais toit serait pire que perdu.
   const forget = () => { for (const x of looks) delete x.own }
   if (old) {
+    // Le bâtiment de la maquette que montre chaque pan : le redemander coûterait une question.
+    if (next.pans) await carryParts(p.id, old, next, layer.pans).catch((e: Error) => console.error('[zones] bâtiments de la maquette oubliés :', e))
     await carryLooks(p.id, old, next, looks).catch((e: Error) => {
       console.error('[zones] choix par bâtiment oubliés :', e)
       forget()
@@ -576,11 +578,12 @@ export function undoCopy(p: Project, { view, root, base }: Angle) {
   const work = workOf(view, root)
   const { copy } = work
   if (!copy) return
+  const posed = picksIn(work)
   delete work.copy
   if (copy.before) Object.assign(work, { own: undefined }, copy.before)
   if (!isBusy(copy.status)) return
   cancel(copy.id)
-  const waiting = p.renders.filter((r) => r.viewId === view.id && r.like && rootOf(r.base) === root && isBusy(r.status))
+  const waiting = p.renders.filter((r) => r.viewId === view.id && (r.like || posed.includes(r.id)) && rootOf(r.base) === root && isBusy(r.status))
   for (const r of waiting) cancel(r.id)
   forgetRenders(p, waiting)
   for (const r of view.retouches.filter((x) => x.like && rootOf(x.from) === root && isBusy(x.status))) {

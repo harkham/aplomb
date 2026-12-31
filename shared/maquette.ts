@@ -119,7 +119,14 @@ export interface Maquette {
   /** D'où viennent les mesures, et ce qui est inventé : affiché sous la maquette. */
   note?: string
   looks: Finishes
+  /** Deux vues de la maquette où chaque bâtiment porte une lettre, dans l'ordre de `parts` : de quoi le reconnaître sur une photo. */
+  guides?: string[]
 }
+
+/** La lettre d'un bâtiment sur ces vues. */
+export const letterOf = (m: Pick<Maquette, 'parts'>, id: string) => String.fromCharCode(65 + m.parts.findIndex((x) => x.id === id))
+/** Dans `Copy.from`, à la place d'une photo : les changements viennent de la maquette. */
+export const MODEL = 'maquette'
 
 /** Hauteur du terrain. */
 export const groundAt = (m: Pick<Maquette, 'slope'>, z: number) => -m.slope * Math.min(24, Math.max(0, z))
