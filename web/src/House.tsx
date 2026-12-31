@@ -1,9 +1,10 @@
 import { useState, type DragEvent } from 'react'
-import { anglesOf, isBusy, isChanged, type Angle, type Assembly, type Project, type View } from '../../shared/types.ts'
+import { anglesOf, isChanged, type Angle, type Project, type View } from '../../shared/types.ts'
 import { useUpload, type Act } from './api.ts'
+import { Assemble, gatherName, Pending } from './Assemble.tsx'
 import { Mark } from './Logo.tsx'
 import { Mini } from './Same.tsx'
-import { Dialog, Dropzone, EditableTitle, FileButton, Photo, picturesIn, plural, Remove, Working } from './ui.tsx'
+import { Dropzone, EditableTitle, FileButton, picturesIn, plural, Remove } from './ui.tsx'
 
 /** Ce qu'on glisse d'un dossier à l'autre, à ne pas confondre avec un fichier venu de l'ordinateur. */
 const PHOTO = 'application/x-aplomb-photo'
@@ -122,7 +123,7 @@ function Tray({ project: p, view: v, act, fresh, move, create }: { project: Proj
                 <option value="piece">Une pièce</option>
               </select>
             </label>
-            {v.photoIds.length > 1 && <button type="button" className="quiet" onClick={() => setAssembling(true)}>Assembler plusieurs photos</button>}
+            {v.photoIds.length > 1 && <button type="button" className="quiet" onClick={() => setAssembling(true)}>{gatherName(v)}</button>}
             {angles.length
               ? <Remove question="Supprimer, garder les photos" onConfirm={() => act('DELETE', path)}>Supprimer le dossier</Remove>
               : <button type="button" className="quiet" onClick={() => act('DELETE', path)}>Supprimer le dossier</button>}
@@ -170,48 +171,5 @@ function Shot({ project: p, angle: a, act, before, move, create }: { project: Pr
       </div>
       {assembled && <p className="hint">Vue assemblée par Aplomb : comparez-la aux vraies photos, un détail peut avoir bougé.</p>}
     </li>
-  )
-}
-
-function Pending({ assembly: a, act, path }: { assembly: Assembly; act: Act; path: string }) {
-  return (
-    <li className="pending-photo">
-      {isBusy(a.status)
-        ? <Working startedAt={a.startedAt} label={`Aplomb assemble ${a.photoIds.length} photos`} onStop={() => act('DELETE', path)} />
-        : (
-          <div className="error">
-            <p>{a.error}</p>
-            <button type="button" onClick={() => act('POST', `${path}/retry`)}>Relancer</button>
-            <button type="button" className="quiet" onClick={() => act('DELETE', path)}>Retirer</button>
-          </div>
-        )}
-    </li>
-  )
-}
-
-/** Un mur trop long pour une seule photo : on en réunit plusieurs. */
-function Assemble({ project: p, view: v, onClose, onSubmit }: { project: Project; view: View; onClose: () => void; onSubmit: (ids: string[]) => void }) {
-  const [ids, setIds] = useState<string[]>([])
-  const toggle = (id: string) => setIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  const ok = ids.length >= 2 && ids.length <= 6
-  return (
-    <Dialog title="Assembler plusieurs photos" onClose={onClose} footer={
-      <>
-        <button type="button" onClick={onClose}>Annuler</button>
-        <button type="button" className="primary" disabled={!ok} onClick={() => { onSubmit(ids); onClose() }}>Assembler{ok ? ` ${ids.length} photos` : ''}</button>
-      </>
-    }>
-      <p>Pour un mur trop long pour une seule photo. Choisissez de 2 à 6 photos qui se chevauchent, de gauche à droite.</p>
-      <ul className="thumbs pick big">
-        {v.photoIds.flatMap((id) => p.photos.find((x) => x.id === id) ?? []).map((x) => (
-          <li key={x.id}>
-            <button type="button" aria-pressed={ids.includes(x.id)} onClick={() => toggle(x.id)}>
-              <Photo projectId={p.id} pic={x} alt={x.name} />
-              {ids.includes(x.id) && <span className="order">{ids.indexOf(x.id) + 1}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Dialog>
   )
 }
