@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/harkham/aplomb/compare/v0.8.0...v0.9.0) (2026-12-31)
+
+
+### Features
+
+* **rooms:** see a whole room from the screen where it is painted ([66b0379](https://github.com/harkham/aplomb/commit/66b0379070ab199ad94ddbd5d93c101c0c8e8553))
+
 ## [0.8.0](https://github.com/harkham/aplomb/compare/v0.7.0...v0.8.0) (2026-12-31)
 
 
