@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/harkham/aplomb/compare/v0.9.0...v0.10.0) (2026-12-31)
+
+
+### Features
+
+* **3d:** measure the budget on the model, and take its choices to the photos ([ff8f0cb](https://github.com/harkham/aplomb/commit/ff8f0cb534091bf9416804eed7646493cfb74c15))
+* **rooms:** change the ceiling, the floor and the doors, and compare colors ([57af31c](https://github.com/harkham/aplomb/commit/57af31c73dd4b189d2dd0fdaaec156734a2b046c))
+
 ## [0.9.0](https://github.com/harkham/aplomb/compare/v0.8.0...v0.9.0) (2026-12-31)
 
 
