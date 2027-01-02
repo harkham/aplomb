@@ -14,6 +14,7 @@ import { costOf, totalOf, usualPrice } from '../shared/prices.ts'
 import { canCopy, imagesFor } from '../shared/same.ts'
 import { markOf } from '../shared/spot.ts'
 import { coat, repaint } from '../shared/tint.ts'
+import { choicesOf, clean, enlarge, fit, lay, promptOf, zoneUnder } from '../shared/touch.ts'
 import {
   areaOf, CODE_STEP, codeFrom, isIndoor, isMisread, mainAngles, OUTSIDE, partName, partsOf, shadeOf, sidesOf, whereOf, zoneCode, ZONES,
   type Angle, type Layer, type Look, type Material, type Pan, type Picture, type Project, type Scene, type View, type Zone,
@@ -381,4 +382,88 @@ test('the budget of the 3D view names each material once, with its buildings and
   const { costs, roof } = costsOf({ ...p, maquette }, variant)
   close(roof!, 271, 3)
   assert.deepEqual(costs.map((x) => [x.name, x.cost!.low]), [['Ardoise naturelle', 27000]])
+})
+
+/** A mask, or a layer, drawn with rectangles. */
+const rects = (width: number, height: number, list: [value: number, x0: number, y0: number, x1: number, y1: number][]) => {
+  const out = new Uint8Array(width * height)
+  for (const [value, x0, y0, x1, y1] of list) for (let y = y0; y < y1; y++) out.fill(value, y * width + x0, y * width + x1)
+  return out
+}
+const count = (mask: Uint8Array, value = 1) => mask.reduce((sum, v) => sum + +(v === value), 0)
+
+test('what is touched reaches the outline model in its own square', () => {
+  const { points, labels, box } = promptOf({ points: [{ x: 100, y: 50 }, { x: 200, y: 100, out: true }], box: { x0: 0, y0: 25, x1: 200, y1: 100 } }, { width: 200, height: 100 })
+  assert.deepEqual([...points], [512, 512, 1024, 1024])
+  assert.deepEqual([...labels], [1n, 0n])
+  assert.deepEqual([...box], [0, 256, 1024, 1024])
+  assert.equal(promptOf({ points: [] }, { width: 200, height: 100 }).box.length, 0)
+})
+
+test('an outline is enlarged to the photo without steps, and its crumbs are dropped unless they were touched', () => {
+  const side = 64
+  // The left half, with a hole in it, and a speck on the right.
+  const grid = Float32Array.from(rects(side, side, [[1, 0, 0, 32, side], [0, 10, 10, 11, 11], [1, 50, 50, 51, 51]]), (v) => (v ? 4 : -4))
+  const tidy = clean(grid, [], side)
+  assert.ok(tidy[10 * side + 10] > 0, 'the hole is filled')
+  assert.ok(tidy[50 * side + 50] < 0, 'the speck is gone')
+  assert.ok(clean(grid, [50 * side + 50], side)[50 * side + 50] > 0, 'a speck that was touched stays')
+  const mask = enlarge(tidy, { width: 200, height: 100 }, side)
+  close(count(mask) / mask.length, 0.5, 0.01)
+  assert.equal(mask[50 * 200 + 98], 1)
+  assert.equal(mask[50 * 200 + 102], 0)
+})
+
+test('the sizes offered go from the smallest to the largest, without empty ones or repeats', () => {
+  const side = 32
+  const square = (n: number) => Float32Array.from(rects(side, side, [[1, 0, 0, n, n]]), (v) => (v ? 3 : -3))
+  const { choices, best } = choicesOf([square(28), square(0), square(8), square(28)], [0.6, 0.99, 0.9, 0.5], { width: 64, height: 64 }, [], side)
+  assert.equal(choices.length, 2)
+  assert.ok(count(choices[0].mask) < count(choices[1].mask))
+  assert.equal(best, 0, 'the one the model prefers')
+  assert.deepEqual(choicesOf([square(0)], [1], { width: 64, height: 64 }, [], side), { choices: [], best: 0 })
+})
+
+test('a wall selected with its door leaves the door alone, unless the door was touched', () => {
+  const [w, h] = [200, 100]
+  const p = { ...emptyPans({ width: w, height: h }), ids: rects(w, h, [[1, 60, 40, 80, 90]]) }
+  p.zones[1] = zoneCode('menuiserie')
+  const wall = rects(w, h, [[1, 20, 10, 180, 90]])
+  const kept = fit(p, wall, zoneCode('mur'), [{ x: 120, y: 50 }])
+  assert.equal(count(kept), 160 * 80 - 20 * 50)
+  assert.equal(count(fit(p, wall, zoneCode('mur'), [{ x: 70, y: 60 }])), 160 * 80)
+  assert.equal(count(fit(p, wall, 0, [{ x: 120, y: 50 }])), 160 * 80 - 20 * 50, 'nor when the wall is removed')
+  const half = fit(p, rects(w, h, [[1, 20, 10, 180, 60]]), zoneCode('mur'), [{ x: 120, y: 50 }])
+  assert.equal(count(half), 160 * 50 - 20 * 20, 'a door the outline only half covers is not cut in two')
+  const { pans, id } = lay(p, kept, zoneCode('mur'))
+  assert.equal(pans.ids[50 * w + 70], 1)
+  assert.equal(codeOf(pans, id), zoneCode('mur'))
+  assert.equal(p.ids[50 * w + 120], 0, 'the layer it started from is untouched')
+})
+
+test('a surface drawn again keeps its number, and takes the thin edge of its old outline with it', () => {
+  const [w, h] = [400, 200]
+  const roof = zoneCode('toit')
+  const p = { ...emptyPans({ width: w, height: h }), ids: rects(w, h, [[3, 20, 20, 380, 120], [4, 100, 40, 140, 60]]) }
+  p.zones.fill(roof, 3, 5)
+  const again = fit(p, rects(w, h, [[1, 23, 22, 378, 118]]), roof, [{ x: 200, y: 100 }])
+  const { pans, id } = lay(p, again, roof)
+  assert.equal(id, 3)
+  assert.equal(count(pans.ids, 3), 360 * 100 - 40 * 20, 'no trace of the old edge')
+  assert.equal(count(pans.ids, 4), 40 * 20, 'a part that someone separated stays separate')
+  assert.equal(zoneUnder(p, again), roof)
+  // Removing it leaves no edge behind either.
+  assert.equal(count(lay(p, fit(p, rects(w, h, [[1, 23, 22, 378, 118]]), 0), 0).pans.ids, 3), 0)
+})
+
+test('one roof touched among two that shared a zone becomes a roof of its own', () => {
+  const [w, h] = [400, 200]
+  const roof = zoneCode('toit')
+  const p = { ...emptyPans({ width: w, height: h }), ids: rects(w, h, [[1, 20, 20, 380, 120]]) }
+  p.zones[1] = roof
+  const { pans, id } = lay(p, fit(p, rects(w, h, [[1, 22, 21, 180, 119]]), roof, [{ x: 100, y: 60 }]), roof)
+  assert.notEqual(id, 1)
+  assert.equal(codeOf(pans, id), roof)
+  assert.equal(count(pans.ids, 1), 200 * 100, 'the other one is whole')
+  assert.equal(count(pans.ids, id), 160 * 100)
 })

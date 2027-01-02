@@ -13,6 +13,7 @@ import { describe, outdated } from '../shared/filing.ts'
 import { montage } from '../shared/montage.ts'
 import { codeOf, emptyPans, fromPixels, toPixels, type Pans } from '../shared/pans.ts'
 import { isSame } from '../shared/same.ts'
+import { MODEL } from '../shared/touch.ts'
 import { angleOf, CODE_STEP, isBusy, isMisread, partsOf, zoneCode, type Layer, type Project, type ProjectCopy, type ProjectSummary, type TrashedProject } from '../shared/types.ts'
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
@@ -23,6 +24,8 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), 'aplomb-test-'))
  */
 const codex = path.join(data, 'codex')
 let server: ChildProcess
+/** Where the server finds the outline model: it answers, but never with the right file. */
+const models = http.createServer((_, r) => r.end('something else'))
 let port = 0
 let url = ''
 
@@ -36,7 +39,7 @@ const freePort = () => new Promise<number>((resolve) => {
 async function start() {
   server = spawn(process.execPath, ['server/index.ts'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { PATH: process.env.PATH, HOME: data, APLOMB_DATA: data, PORT: String(port), CODEX_BIN: codex, CODEX_HOME: data, CODEX_LIMIT: '3' },
+    env: { PATH: process.env.PATH, HOME: data, APLOMB_DATA: data, PORT: String(port), CODEX_BIN: codex, CODEX_HOME: data, CODEX_LIMIT: '3', APLOMB_MODEL_URL: `http://127.0.0.1:${(models.address() as { port: number }).port}` },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
   for (let i = 0; i < 100; i++) {
@@ -92,12 +95,14 @@ process.stdin.resume().on('end', () => {
   for (const e of [{ type: 'thread.started', thread_id: id }, { type: 'error', message: 'Reconnecting... 1/5' }, { type: 'item.completed', item: { type: 'agent_message', text: answer } }, { type: 'turn.completed' }]) console.log(JSON.stringify(e))
 })
 `, { mode: 0o755 })
+  await new Promise<void>((resolve) => models.listen(0, '127.0.0.1', resolve))
   port = await freePort()
   url = `http://localhost:${port}`
   await start()
 })
 after(async () => {
   await stop()
+  models.close()
   fs.rmSync(data, { recursive: true, force: true })
 })
 
@@ -597,4 +602,17 @@ test('what was chosen in 3D goes to the same buildings on the photos', async () 
   assert.deepEqual(work().copy!.left, ['toit'])
   p = await call('DELETE', `/projects/${id}/photos/${root}/copy`)
   assert.equal(work().copy, undefined)
+})
+
+test('the outline model is only served once it is the expected one, and nothing else is served there', async () => {
+  const [{ sha }, other] = MODEL.files
+  const { error } = await call<{ error: string }>('GET', `/touch/${sha}`, undefined, 502)
+  assert.match(error, /Toucher/)
+  assert.deepEqual(fs.readdirSync(path.join(data, 'modeles')), [], 'a wrong file is not kept')
+  await call('GET', '/touch/..%2Freglages.json', undefined, 404)
+  // Already there: no need for the network.
+  fs.writeFileSync(path.join(data, 'modeles', other.sha), 'outlines')
+  const r = await fetch(`${url}/api/touch/${other.sha}`)
+  assert.equal(await r.text(), 'outlines')
+  assert.match(r.headers.get('cache-control')!, /immutable/)
 })

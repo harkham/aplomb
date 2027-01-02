@@ -158,6 +158,8 @@ The [changelog](CHANGELOG.md) says what is new, and the settings show the versio
   trash. Both last 30 days, on the same disk.
 - **The photos Codex works on are sent to OpenAI**, with your instructions. Photos lose their metadata as they arrive in
   Aplomb, GPS position included.
+- **Outlining a surface by touching it** happens on your own device. The first time, the server downloads the outline model from
+  Hugging Face. No photo is sent.
 - **The address of the house** goes only to the French public map service (IGN), if you use the town hall page.
 - **Codex runs locked down**: no terminal, no web, no connected apps. A text typed in Aplomb cannot run anything.
 
@@ -184,4 +186,7 @@ by Kd6=dra (CC0), and the 3D house is invented. The sky comes from
 [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and the grass from
 [ambientCG](https://ambientcg.com/view?id=Grass004) (CC0). The fonts,
 [National Park](server/fonts/national-park-LICENSE.txt) and
-[Atkinson Hyperlegible Next](server/fonts/atkinson-hyperlegible-next-LICENSE.txt), keep their own license.
+[Atkinson Hyperlegible Next](server/fonts/atkinson-hyperlegible-next-LICENSE.txt), keep their own license. The outlines come from
+[SAM 2.1](https://github.com/facebookresearch/sam2) by Meta (Apache 2.0),
+[converted for the browser](https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX) and run by
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).

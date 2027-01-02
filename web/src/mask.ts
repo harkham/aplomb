@@ -113,6 +113,27 @@ export function glow(canvas: HTMLCanvasElement, { ids, width, height }: Pans, li
   canvas.getContext('2d')!.putImageData(img, 0, 0)
 }
 
+/** La sélection en cours, par-dessus les zones : sa couleur, et un bord jaune comme tout ce qu'on est en train de faire. */
+export function veil(canvas: HTMLCanvasElement, mask: Uint8Array | null, { width, height }: Pick<Pans, 'width' | 'height'>, color?: string) {
+  Object.assign(canvas, { width, height })
+  if (!mask) return
+  const edge = Math.max(1, Math.round(width / 600))
+  const img = new ImageData(width, height)
+  const px = new Uint32Array(img.data.buffer)
+  const LINE = 0xff3cb2e3
+  // Sans couleur, la partie sera laissée telle quelle : un voile sombre.
+  const fill = ((0x99 << 24) | (color ? shade(color, 0) : 0x352c20)) >>> 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      if (!mask[i]) continue
+      const deep = x >= edge && x < width - edge && y >= edge && y < height - edge && mask[i - edge] && mask[i + edge] && mask[i - edge * width] && mask[i + edge * width]
+      px[i] = deep ? fill : LINE
+    }
+  }
+  canvas.getContext('2d')!.putImageData(img, 0, 0)
+}
+
 /** Le pan sous le doigt, ou juste à côté : une cheminée ou un volet étroit se manque facilement. */
 export function panAt(p: Pans, at: Point, slack = 0): number {
   for (const r of [0, slack / 2, slack]) {

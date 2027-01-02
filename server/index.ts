@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { serve, type HttpBindings } from '@hono/node-server'
@@ -40,6 +41,7 @@ import { DATA } from './paths.ts'
 import { buildPresentation } from './presentation.ts'
 import { saveSettings, settings } from './settings.ts'
 import { groupsOf, guestPages, newToken } from './share.ts'
+import { modelFile } from './touch.ts'
 import { cutOut } from './warp.ts'
 import {
   createProject, dropFile, dropLoose, dropPicture, filePath, forgetRenders, getProject, listProjects, looseOf, moveAngle, newId, newView, save, workOf,
@@ -68,7 +70,7 @@ app.onError((e, c) => {
   return c.json({ error: e.message || 'Erreur inattendue.' }, status)
 })
 
-const fail = (status: 400 | 404 | 409 | 413, message: string) => new HTTPException(status, { message })
+const fail = (status: 400 | 404 | 409 | 413 | 502, message: string) => new HTTPException(status, { message })
 
 app.use(async (c, next) => {
   const host = new URL(c.req.url).hostname.replace(/^\[|\]$/g, '')
@@ -1006,8 +1008,19 @@ app.get('/files/:id/:file', (c) => {
   })
 })
 
+/** Les fichiers du modèle de « Toucher ». Leur adresse est leur empreinte : le navigateur peut les garder pour toujours. */
+app.get('/api/touch/:sha', async (c) => {
+  const found = await modelFile(c.req.param('sha')).catch(() => { throw fail(502, 'L’outil « Toucher » n’a pas pu être téléchargé. Réessayez dans un moment.') })
+  if (!found) throw fail(404, 'Fichier inconnu.')
+  return c.body(Readable.toWeb(fs.createReadStream(found.file)) as ReadableStream, 200, {
+    'Content-Type': 'application/octet-stream',
+    'Content-Length': String(found.size),
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  })
+})
+
 app.all('/api/*', () => { throw fail(404, 'Adresse inconnue.') })
-app.use('*', serveStatic({ root: path.relative(process.cwd(), DIST) || '.' }))
+app.use('*', serveStatic({ root: path.relative(process.cwd(), DIST) || '.', precompressed: true }))
 
 serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
   startCopies()

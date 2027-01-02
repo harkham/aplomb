@@ -696,6 +696,10 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .guides .picked { stroke: var(--volet); stroke-width: 4; }
 .guides .ruler { stroke: var(--lichen); stroke-width: 4; }
 .guides .cut { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 8 5; filter: drop-shadow(0 0 1px #000); }
+.guides .spot circle { fill: var(--papier); stroke: var(--ardoise); stroke-width: 2; }
+.guides .spot path { fill: none; stroke: var(--ardoise); stroke-width: 2.5; }
+.guides .spot.out circle { fill: var(--ardoise); stroke: #fff; }
+.guides .spot.out path { stroke: #fff; }
 .guides .brush { fill: rgb(255 255 255 / .12); stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000); }
 .port-note { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(32 44 53 / .6); color: #fff; }
 .zoom { position: absolute; bottom: 14px; left: 14px; display: flex; gap: 6px; cursor: default; }
@@ -707,7 +711,13 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 @media (pointer: coarse) { .history kbd { display: none; } }
 .tools { display: grid; align-content: start; gap: 16px; padding: 18px 20px; overflow: auto; }
 .tool-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.tool-list button { padding: 8px; border-color: var(--trait); }
+.tool-list button, .aim button { gap: 8px; padding: 8px; }
+.tool-list button { border-color: var(--trait); }
+.painter .tools .primary { gap: 8px; }
+/* Toujours sous les yeux : la liste des parties le pousserait sinon hors de l'écran. */
+.painter .tools .keep { position: sticky; bottom: 0; opacity: 1; box-shadow: 0 -8px 0 var(--papier), 0 18px 0 var(--papier); }
+.painter .tools .keep:disabled { background: #93adc6; border-color: #93adc6; }
+.icon { flex: none; }
 .tool-list button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tool-list [aria-pressed='true'] { background: var(--ardoise); border-color: var(--ardoise); color: #fff; }
 .paints { display: grid; gap: 4px; }
@@ -719,6 +729,10 @@ mark { padding: 0 8px; border-radius: 3px; background: var(--lichen); color: var
 .measure { display: grid; gap: 14px; }
 .measure > label:first-child { display: grid; gap: 6px; }
 .measure .legend { display: grid; }
+.aim, .getting { display: grid; gap: 10px; }
+.getting label { display: grid; gap: 6px; }
+.getting progress { width: 100%; accent-color: var(--volet); }
+.getting button { justify-self: start; }
 .painter .tools > .quiet { justify-self: start; text-align: left; }
 .painter > footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--trait); }
 .painter .danger { border-color: var(--rouge); color: var(--rouge); }
@@ -944,7 +958,7 @@ fieldset input { width: 20px; height: 20px; accent-color: var(--volet); }
   .painter .tools { gap: 10px; max-height: 40dvh; padding: 12px 16px; border-top: 1px solid var(--trait); }
   .tool-list { grid-template-columns: repeat(3, 1fr); }
   .tool-list button:last-child:nth-child(odd) { grid-column: auto; }
-  .tool-list button { font-size: 15px; }
+  .tool-list button { gap: 5px; padding: 8px 4px; font-size: 15px; }
   .paints { grid-template-columns: 1fr 1fr; }
   .material-photos .dropzone { aspect-ratio: auto; min-height: 72px; }
 }
