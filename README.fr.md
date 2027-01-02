@@ -159,6 +159,8 @@ rester derrière un mot de passe.
   supprimés restent dans la corbeille. Les deux durent 30 jours, sur le même disque.
 - **Les photos sur lesquelles Codex travaille sont envoyées à OpenAI**, avec vos consignes. Les photos perdent leurs
   métadonnées en arrivant dans Aplomb, position GPS comprise.
+- **Le contour d'une surface que l'on touche** se calcule sur votre appareil. La première fois, le serveur télécharge le modèle
+  de découpe chez Hugging Face. Aucune photo n'est envoyée.
 - **L'adresse de la maison** ne va qu'au service public des cartes (IGN), si vous utilisez la page Mairie.
 - **Codex travaille enfermé** : ni terminal, ni web, ni applications connectées. Un texte saisi dans Aplomb ne peut rien
   exécuter.
@@ -186,4 +188,7 @@ de Kd6=dra (CC0), et la maison en 3D est inventée. Le ciel vient de
 [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) et l'herbe
 d'[ambientCG](https://ambientcg.com/view?id=Grass004) (CC0). Les polices,
 [National Park](server/fonts/national-park-LICENSE.txt) et
-[Atkinson Hyperlegible Next](server/fonts/atkinson-hyperlegible-next-LICENSE.txt), gardent leur propre licence.
+[Atkinson Hyperlegible Next](server/fonts/atkinson-hyperlegible-next-LICENSE.txt), gardent leur propre licence. Les contours viennent de
+[SAM 2.1](https://github.com/facebookresearch/sam2), de Meta (Apache 2.0),
+[converti pour le navigateur](https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX) et exécuté par
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).

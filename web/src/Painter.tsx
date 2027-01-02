@@ -1,24 +1,28 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { codeOf, copyPans, crossed, emptyPans, encircle, freeId, insidePolygon, remember, snap, split, upright, type Pans, type Photo } from '../../shared/pans.ts'
 import { nearestPoint, type Box, type Point } from '../../shared/plan.ts'
+import { fit, lay, zoneUnder, type Aim } from '../../shared/touch.ts'
 import type { Scale } from '../../shared/types.ts'
 import { useCamera, Zoom } from './camera.tsx'
-import { loadPans, panAt, stroke, tint, toPng } from './mask.ts'
+import { Icon, type IconName } from './icons.tsx'
+import { loadPans, panAt, stroke, tint, toPng, veil } from './mask.ts'
+import { useTouch, type Readiness } from './touch.ts'
 
 export interface Paint {
   code: number
   name: string
   color: string
 }
-export type Tool = 'pan' | 'couper' | 'pinceau' | 'contour' | 'mesure' | 'main'
+export type Tool = 'pan' | 'toucher' | 'couper' | 'pinceau' | 'contour' | 'mesure' | 'main'
 
-const TOOLS: Record<Tool, { name: string; help: string }> = {
-  pan: { name: 'Choisir', help: 'Touchez une partie de la maison, puis dites ce que c’est, ou laissez-la telle quelle.' },
-  couper: { name: 'Séparer', help: 'Touchez l’endroit où deux murs ou deux toits se rejoignent, ou tirez un trait dessus même à peu près : la coupe se cale sur l’arête. Vous pouvez aussi entourer la partie à détacher.' },
-  pinceau: { name: 'Pinceau', help: 'Peignez sur la photo. Zoomez pour être précis : le pinceau garde la même taille à l’écran.' },
-  contour: { name: 'Contour', help: 'Posez des points autour de la partie voulue, puis touchez le premier, en jaune, pour fermer. Pour corriger, faites glisser un point, ou touchez-le puis supprimez-le.' },
-  mesure: { name: 'Mesurer', help: 'Tirez un trait sur une longueur connue, par exemple la hauteur d’une porte, puis indiquez sa vraie dimension.' },
-  main: { name: 'Déplacer', help: 'Faites glisser la photo. La molette, ou deux doigts, servent à zoomer.' },
+const TOOLS: Record<Tool, { name: string; icon: IconName; help: string }> = {
+  pan: { name: 'Choisir', icon: 'choisir', help: 'Touchez une partie de la maison, puis dites ce que c’est, ou laissez-la telle quelle.' },
+  toucher: { name: 'Toucher', icon: 'toucher', help: 'Touchez un toit, un sol ou une porte : Aplomb en trouve le contour. Pour un mur en pierre, tirez plutôt un cadre autour.' },
+  couper: { name: 'Séparer', icon: 'separer', help: 'Touchez l’endroit où deux murs ou deux toits se rejoignent, ou tirez un trait dessus même à peu près : la coupe se cale sur l’arête. Vous pouvez aussi entourer la partie à détacher.' },
+  pinceau: { name: 'Pinceau', icon: 'pinceau', help: 'Peignez sur la photo. Zoomez pour être précis : le pinceau garde la même taille à l’écran.' },
+  contour: { name: 'Contour', icon: 'contour', help: 'Posez des points autour de la partie voulue, puis touchez le premier, en jaune, pour fermer. Pour corriger, faites glisser un point, ou touchez-le puis supprimez-le.' },
+  mesure: { name: 'Mesurer', icon: 'mesurer', help: 'Tirez un trait sur une longueur connue, par exemple la hauteur d’une porte, puis indiquez sa vraie dimension.' },
+  main: { name: 'Déplacer', icon: 'deplacer', help: 'Faites glisser la photo. La molette, ou deux doigts, servent à zoomer.' },
 }
 const HISTORY = 40
 const [SHORTCUT, DELETE] = /Mac|iPhone|iPad/.test(navigator.platform) ? ['⌘Z', '⌫'] : ['Ctrl+Z', 'Suppr']
@@ -29,12 +33,17 @@ const [NEAR, NEAR_TAP] = [26, 14]
 /** Pour saisir un point du contour, en pixels d'écran : à quelle distance, et de combien bouger avant qu'il ne suive. */
 const gripOf = (e: PointerEvent) => (e.pointerType === 'touch' ? { reach: 20, slip: 8 } : { reach: 14, slip: 3 })
 
+/** Rien de montré du doigt. Toujours le même objet : il n'y a alors rien à rechercher. */
+const NOWHERE: Aim = { points: [] }
+
 /** Tout ce que « Revenir en arrière » peut défaire. Une fois ici, un dessin n'est plus jamais modifié. */
 interface Step {
   pans: Pans
   line?: Scale
   /** Le contour en cours. */
   points: Point[]
+  /** Ce qu'on a montré avec « Toucher ». */
+  aim: Aim
 }
 
 /** Les parties de la maison, et la dernière case pour ne rien changer. */
@@ -88,7 +97,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const opened = useRef(blank)
   const undo = useRef<Step[]>([])
   const redo = useRef<Step[]>([])
-  const gesture = useRef<{ kind: 'paint' | 'pan' | 'measure' | 'cut' | 'point'; last: Point; before?: Step; id?: number; moved?: boolean } | null>(null)
+  const gesture = useRef<{ kind: 'paint' | 'pan' | 'measure' | 'cut' | 'point' | 'aim'; last: Point; before?: Step; id?: number; moved?: boolean } | null>(null)
   /** La photo en petit, lue à la première coupe. */
   const sight = useRef<Promise<Photo> | null>(null)
 
@@ -102,6 +111,14 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const [points, setPoints] = useState<Point[]>([])
   /** Le point du contour qu'on a choisi, ou -1. */
   const [picked, setPicked] = useState(-1)
+  const [aim, setAim] = useState(NOWHERE)
+  /** Le cadre en train d'être tiré, avec « Toucher ». */
+  const [frame, setFrame] = useState<Box | null>(null)
+  /** Vrai quand toucher enlève de la sélection au lieu d'y ajouter. */
+  const [out, setOut] = useState(false)
+  /** La taille choisie parmi celles qu'Aplomb propose. */
+  const [rank, setRank] = useState(0)
+  const veiled = useRef<HTMLCanvasElement>(null)
   /** Le trait de coupe en train d'être tiré. */
   const [trace, setTrace] = useState<Point[]>([])
   /** Le pan choisi, et ce qu'il faut en dire. */
@@ -114,6 +131,24 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const [version, setVersion] = useState(0)
   const [asking, setAsking] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  const touch = useTouch(tool === 'toucher', src, width, height, aim)
+  const aimed = aim !== NOWHERE
+  /** Ce que la sélection changera vraiment : ce que l'on voit est ce que l'on garde. */
+  const selection = useMemo(() => {
+    const choice = aimed && touch.found?.choices[rank]
+    return choice ? fit(pans.current, choice.mask, code, aim.points) : null
+  }, [touch.found, rank, code, aimed])
+  useLayoutEffect(() => { if (veiled.current) veil(veiled.current, selection, { width, height }, paints.find((p) => p.code === code)?.color) }, [selection])
+  /** Une nouvelle surface vient avec sa zone, si la photo la connaît déjà. Ce que l'utilisateur a choisi passe avant. */
+  const guess = useRef(true)
+  useLayoutEffect(() => {
+    if (!touch.found) return
+    setRank(touch.found.best)
+    const zone = guess.current && touch.found.choices.length ? zoneUnder(pans.current, touch.found.choices[touch.found.best].mask) : 0
+    if (paints.some((p) => p.code === zone)) setCode(zone)
+    guess.current = false
+  }, [touch.found])
 
   const colors = Object.fromEntries(paints.map((p) => [p.code, p.color]))
   const lit = tool === 'pan' ? chosen || pointed : 0
@@ -136,7 +171,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   }, [layerUrl, width, height])
   useEffect(() => { if (ready) draw() }, [ready])
 
-  const now = (): Step => ({ pans: pans.current, line, points })
+  const now = (): Step => ({ pans: pans.current, line, points, aim })
   /** À appeler avant de dessiner : le dessin d'avant reste intact dans l'historique. */
   const fresh = () => {
     const before = now()
@@ -148,7 +183,9 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     setLine(step.line)
     setPoints(step.points)
     setPicked(-1)
+    setAim(step.aim)
     setNote('')
+    if (step.aim !== NOWHERE) { setTool('toucher'); setChosen(0) }
     // Un contour retrouvé se reprend avec son outil.
     if (step.points.length) { setTool('contour'); setChosen(0) }
     // Le pan choisi n'existe peut-être plus.
@@ -177,6 +214,25 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     setPicked(-1)
   }
   const dropPoint = () => plot(points.filter((_, k) => k !== picked))
+  /** Montre une surface, ou précise celle qu'on a montrée. Chaque geste se défait à part. */
+  const point = (next: Aim) => {
+    if (!aimed) guess.current = true
+    commit(now())
+    setAim(next)
+    setNote('')
+  }
+  const forget = () => { point(NOWHERE); setOut(false) }
+  /** Garde la sélection. Revenir en arrière la rend, avec ce qu'on avait touché. */
+  const keep = () => {
+    if (!selection || touch.searching) return
+    const before = now()
+    pans.current = lay(pans.current, selection, code).pans
+    draw()
+    commit(before)
+    setAim(NOWHERE)
+    setOut(false)
+    setNote(code ? `C’est gardé : ${paints.find((p) => p.code === code)!.name.toLowerCase()}. Touchez une autre partie, ou enregistrez.` : 'C’est enlevé. Touchez une autre partie, ou enregistrez.')
+  }
   /** Où dessiner : à la suite d'un pan de la même zone s'il y en a un tout près, sinon dans un nouveau. */
   const target = (near?: Point) => {
     if (!code) return 0
@@ -264,7 +320,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const fullScale = line && measuredMeters > 0 ? { ...line, meters: measuredMeters } : undefined
   const scaleChanged = JSON.stringify(fullScale) !== JSON.stringify(scale)
   const painted = pans.current !== opened.current
-  const dirty = painted || scaleChanged
+  const dirty = painted || scaleChanged || !!selection
   const leave = () => {
     if (dirty && !asking) setAsking(true)
     else onClose()
@@ -274,6 +330,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     if (gesture.current) return
     if (picked >= 0) setPicked(-1)
     else if (points.length) plot([])
+    else if (aimed) forget()
     else if (chosen) { setChosen(0); setNote('') }
     else leave()
   }
@@ -285,6 +342,8 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       if (typing(e)) return
       if (e.key === ' ') { e.preventDefault(); setSpace(true) }
       if (e.key === 'Enter' && points.length && !gesture.current) { e.preventDefault(); closeContour() }
+      // Sur un bouton, Entrée sert à l'actionner.
+      if (e.key === 'Enter' && selection && !gesture.current && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); keep() }
       if ((e.key === 'Delete' || e.key === 'Backspace') && picked >= 0 && !gesture.current) { e.preventDefault(); dropPoint() }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? forth() : back() }
     }
@@ -307,6 +366,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       if (g?.before) show(g.before)
       gesture.current = null
       setTrace([])
+      setFrame(null)
       return
     }
     const i = toImage(s)
@@ -316,6 +376,8 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       const id = target(i)
       gesture.current = { kind: 'paint', last: i, before, id }
       draw(stroke(pans.current, i, i, radius, id))
+    } else if (tool === 'toucher') {
+      gesture.current = { kind: 'aim', last: i }
     } else if (tool === 'couper') {
       gesture.current = { kind: 'cut', last: i }
       setNote('')
@@ -345,6 +407,11 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
     } else if (g?.kind === 'cut') {
       const next = toImage(s)
       setTrace((path) => [...path, next])
+    } else if (g?.kind === 'aim') {
+      const [a, b] = [inside(g.last), inside(toImage(s))]
+      if (!g.moved && Math.hypot(b.x - a.x, b.y - a.y) * cam.z < gripOf(e).slip) return
+      g.moved = true
+      setFrame({ x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) })
     } else if (g?.kind === 'point') {
       const i = toImage(s)
       const [dx, dy] = [i.x - g.last.x, i.y - g.last.y]
@@ -366,6 +433,14 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       if (e.type === 'pointercancel') setTrace([])
       else cut(trace)
     }
+    if (g?.kind === 'aim') {
+      setFrame(null)
+      const { x, y } = g.last
+      if (e.type === 'pointercancel') return
+      // Un cadre commence une nouvelle sélection. Trop étroit, c'est un doigt qui a glissé.
+      if (g.moved && frame && Math.min(frame.x1 - frame.x0, frame.y1 - frame.y0) * cam.z > 12) point({ points: [], box: frame })
+      else if (x >= 0 && y >= 0 && x < width && y < height) point({ ...aim, points: [...aim.points, { x, y, ...(out && aimed && { out }) }] })
+    }
     if (g?.kind === 'point') {
       if (e.type === 'pointercancel') setPoints(g.before!.points)
       else if (g.moved) commit(g.before!)
@@ -385,7 +460,9 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
 
   const save = async () => {
     setSaving(true)
-    const ok = await onSave(await toPng(pans.current), fullScale, painted)
+    // Une sélection encore à l'écran compte : elle a l'air faite.
+    if (selection) keep()
+    const ok = await onSave(await toPng(pans.current), fullScale, pans.current !== opened.current)
     setSaving(false)
     if (ok) onClose()
   }
@@ -405,7 +482,7 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
   const ends = line && [at({ x: line.x1 * width, y: line.y1 * height }), at({ x: line.x2 * width, y: line.y2 * height })]
   const paint = paints.find((p) => p.code === code)
   const overPoint = tool === 'contour' && !space && cursor && nearestPoint(points.map(at), cursor, 14) >= 0
-  const change = (t: Tool) => { if (points.length) plot([]); setTool(t); setTrace([]); setChosen(0); setPointed(0); setNote('') }
+  const change = (t: Tool) => { if (points.length) plot([]); if (aimed) forget(); setTool(t); setTrace([]); setChosen(0); setPointed(0); setNote('') }
 
   return (
     <dialog ref={dialog} className="painter" aria-label={title} onCancel={(e) => { e.preventDefault(); escape() }}>
@@ -417,11 +494,14 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
         <div className="world" style={camera.world}>
           <img src={src} width={width} height={height} alt="" draggable={false} />
           <canvas ref={canvas} width={width} height={height} style={{ opacity: opacity / 100 }} />
+          <canvas ref={veiled} />
         </div>
         <svg className="guides" aria-hidden="true">
           {points.length > 0 && <polygon points={points.map(at).map((p) => `${p.x},${p.y}`).join(' ')} style={{ '--c': paint?.color ?? '#fff' } as React.CSSProperties} />}
           {points.map((p, i) => <circle key={i} className={`dot${i ? '' : ' first'}${i === picked ? ' picked' : ''}`} cx={at(p).x} cy={at(p).y} r={i === picked ? 8 : i ? 5 : 7} />)}
           {trace.length > 0 && <polyline className="cut" points={trace.map(at).map((p) => `${p.x},${p.y}`).join(' ')} />}
+          {(frame ?? aim.box) && <Frame box={(frame ?? aim.box)!} at={at} />}
+          {aim.points.map((p, i) => <Spot key={i} at={at(p)} out={p.out} />)}
           {tool === 'mesure' && ends && <><line className="ruler" x1={ends[0].x} y1={ends[0].y} x2={ends[1].x} y2={ends[1].y} />{ends.map((p, i) => <circle key={i} className="dot" cx={p.x} cy={p.y} r="6" />)}</>}
           {tool === 'pinceau' && cursor && !space && <circle className="brush" cx={cursor.x} cy={cursor.y} r={size / 2} />}
         </svg>
@@ -436,12 +516,33 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
 
       <div className="tools">
         <div className="tool-list" role="group" aria-label="Outil">
-          {tools.map((t) => <button type="button" key={t} aria-pressed={tool === t} onClick={() => change(t)}>{TOOLS[t].name}</button>)}
+          {tools.map((t) => <button type="button" key={t} aria-pressed={tool === t} onClick={() => change(t)}><Icon name={TOOLS[t].icon} />{TOOLS[t].name}</button>)}
         </div>
-        {note ? <p role="status"><strong>{note}</strong></p> : <p className="hint">{TOOLS[tool].help}</p>}
+        {note ? <p role="status"><strong>{note}</strong></p> : !aimed && <p className="hint">{TOOLS[tool].help}</p>}
         {tool === 'pan' && <Paints paints={paints} erase={erase} disabled={!chosen} value={chosen ? codeOf(pans.current, chosen) : undefined} onPick={choose} />}
         {tool === 'pan' && chosen > 0 && tools.includes('couper') && <button type="button" className="quiet" onClick={() => change('couper')}>Il y en a deux ici : les séparer</button>}
-        {(tool === 'pinceau' || tool === 'contour') && <Paints paints={paints} erase={erase} value={code} onPick={setCode} />}
+        {tool === 'toucher' && <Getting state={touch.state} onRetry={touch.retry} />}
+        {tool === 'toucher' && aimed && touch.state.at === 'ready' && (
+          <div className="aim">
+            {touch.found && !touch.found.choices.length && <p role="status">Rien trouvé à cet endroit. Touchez à côté, ou tirez un cadre autour.</p>}
+            <div className="pair">
+              <button type="button" disabled={!touch.found || rank === 0} onClick={() => setRank(rank - 1)}><Icon name="reduire" />Plus petit</button>
+              <button type="button" disabled={!touch.found || rank >= touch.found.choices.length - 1} onClick={() => setRank(rank + 1)}><Icon name="agrandir" />Plus grand</button>
+            </div>
+            <div className="segmented" role="group" aria-label="Toucher la photo sert à">
+              <button type="button" aria-pressed={!out} onClick={() => setOut(false)}><Icon name="plus" />Ajouter</button>
+              <button type="button" aria-pressed={out} onClick={() => setOut(true)}><Icon name="moins" />Enlever</button>
+            </div>
+            <p className="hint">{out ? 'Touchez ce qui est en trop.' : 'Il en manque ? Touchez encore.'}</p>
+          </div>
+        )}
+        {(tool === 'pinceau' || tool === 'contour' || (tool === 'toucher' && aimed)) && <Paints paints={paints} erase={erase} value={code} onPick={(c) => { guess.current = false; setCode(c) }} />}
+        {tool === 'toucher' && aimed && (
+          <>
+            <button type="button" className="quiet" onClick={forget}>Recommencer</button>
+            <button type="button" className="primary keep" disabled={!selection || touch.searching} onClick={keep}><Icon name={code ? 'garder' : 'moins'} />{code ? 'Garder cette partie' : 'Enlever cette partie'}</button>
+          </>
+        )}
         {tool === 'pinceau' && <label className="slide">Taille du pinceau<input type="range" min="6" max="160" value={size} onChange={(e) => setSize(+e.target.value)} /></label>}
         {points.length > 0 && <button type="button" className="primary" disabled={points.length < 3} onClick={closeContour}>Fermer le contour</button>}
         {tool === 'mesure' && (
@@ -464,10 +565,42 @@ export function Painter({ title, src, width, height, paints, layerUrl, tools, fi
       <footer>
         {asking
           ? <><p>Quitter sans enregistrer ?</p><button type="button" onClick={() => setAsking(false)}>Continuer</button><button type="button" className="danger" onClick={onClose}>Quitter</button></>
-          : <><button type="button" onClick={leave}>Fermer</button><button type="button" className="primary" disabled={!ready || !dirty || saving} onClick={save}>{saving ? 'Enregistrement' : submit}</button></>}
+          : <><button type="button" onClick={leave}>Fermer</button><button type="button" className="primary" disabled={!ready || !dirty || saving || touch.searching} onClick={save}>{saving ? 'Enregistrement' : submit}</button></>}
       </footer>
     </dialog>
   )
+}
+
+/** Le cadre tiré autour d'une surface. */
+function Frame({ box: { x0, y0, x1, y1 }, at }: { box: Box; at: (p: Point) => Point }) {
+  const [a, b] = [at({ x: x0, y: y0 }), at({ x: x1, y: y1 })]
+  return <rect className="band" x={a.x} y={a.y} width={b.x - a.x} height={b.y - a.y} />
+}
+
+/** Un endroit touché : un plus pour ajouter, un moins pour enlever. */
+const Spot = ({ at: { x, y }, out }: { at: Point; out?: boolean }) => (
+  <g className={out ? 'spot out' : 'spot'} transform={`translate(${x} ${y})`}>
+    <circle r="9" />
+    <path d={out ? 'M-4 0h8' : 'M-4 0h8M0-4v8'} />
+  </g>
+)
+
+/** Où en est la préparation de « Toucher ». */
+function Getting({ state, onRetry }: { state: Readiness; onRetry: () => void }) {
+  if (state.at === 'loading') return (
+    <div className="getting" role="status">
+      <label>Préparation de l’outil<progress max="1" value={state.share} /></label>
+      <p className="hint">La première fois, il se télécharge sur cet appareil (environ 60 Mo). Ensuite, il y reste.</p>
+    </div>
+  )
+  if (state.at === 'reading') return <div className="getting" role="status"><label>Aplomb regarde la photo<progress /></label></div>
+  if (state.at === 'failed') return (
+    <div className="getting">
+      <p role="alert">L’outil n’a pas pu se préparer. « Contour » et « Pinceau » marchent toujours.</p>
+      <button type="button" onClick={onRetry}>Réessayer</button>
+    </div>
+  )
+  return null
 }
 
 const Arrow = ({ forth }: { forth?: boolean }) => (

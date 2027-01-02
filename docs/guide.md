@@ -146,7 +146,18 @@ Codex les détecte, en séparant chaque mur et chaque toit : une dépendance et 
 
 La plus petite partie est ensuite choisie toute seule : il reste à dire quoi en faire. Entre deux murs de la même pierre et dans la même lumière, il n'y a pas d'arête à trouver : la coupe suit alors le trait tel qu'il est tracé. « Revenir en arrière » annule.
 
-« Dessiner » sert à ajouter ce que Codex a oublié, au pinceau ou point par point avec « Contour ». Tant que le contour n'est pas fermé, un point se déplace en le faisant glisser ; le toucher le choisit, et « Supprimer ce point » l'enlève. Toucher le premier point, en jaune, ferme le contour : pour le supprimer, le faire d'abord glisser un peu. Une fois le contour fermé, « Revenir en arrière » rend ses points.
+**« Toucher » trouve un contour tout seul**, sans Codex et sans quota. Dans « Dessiner », choisir « Toucher », puis montrer la surface sur la photo :
+
+- un toit, un sol, une porte, un mur lisse : les toucher suffit souvent ;
+- un mur en pierre : tirer un cadre autour, d'un coin à l'autre. Touché en un seul point, il ne donne parfois qu'une pierre ;
+- « Plus petit » et « Plus grand » changent ce qui est pris, par exemple une ardoise, le toit ou la maison ;
+- toucher encore ajoute ce qui manque ; avec « Enlever », toucher retire ce qui est en trop.
+
+Il reste à dire ce que c'est, puis « Garder cette partie ». Les portes et les fenêtres déjà connues restent à part. Une surface déjà connue est redessinée et garde son matériau ; un toit confondu avec son voisin devient une partie à lui. L'outil ne sait pas reconnaître un encadrement en pierre de taille : il le prend avec le mur. Deux murs de la même pierre peuvent aussi n'en faire qu'un : « Séparer en deux » les coupe.
+
+La première fois, il se télécharge sur l'appareil (environ 60 Mo), et regarde ensuite chaque photo pendant 1 à 3 secondes. Sur un appareil sans carte graphique récente, compter 10 secondes ou plus par photo. Tout se passe sur l'appareil : la photo n'est envoyée nulle part.
+
+« Dessiner » sert aussi à ajouter ce que Codex a oublié, au pinceau ou point par point avec « Contour ». Tant que le contour n'est pas fermé, un point se déplace en le faisant glisser ; le toucher le choisit, et « Supprimer ce point » l'enlève. Toucher le premier point, en jaune, ferme le contour : pour le supprimer, le faire d'abord glisser un peu. Une fois le contour fermé, « Revenir en arrière » rend ses points.
 
 « Mesurer » estime les m² à partir d'une longueur connue, pour une photo prise de face.
 

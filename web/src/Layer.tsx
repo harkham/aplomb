@@ -157,7 +157,7 @@ export function LayerEditor({ project: p, angle, act, tool, onClose }: { project
   return (
     <Painter
       title="Les zones de cette photo" src={src(p.id, base, 'full')} width={base.width} height={base.height} paints={paintsIn(angle.view)}
-      layerUrl={layer?.file && `/files/${p.id}/${layer.file}`} tools={['pan', 'couper', 'pinceau', 'contour', 'mesure', 'main']} erase={LEAVE} firstTool={tool ?? (layer?.file ? 'pan' : 'contour')}
+      layerUrl={layer?.file && `/files/${p.id}/${layer.file}`} tools={['pan', 'toucher', 'couper', 'pinceau', 'contour', 'mesure', 'main']} erase={LEAVE} firstTool={tool ?? (layer?.file ? 'pan' : 'contour')}
       scale={layer?.scale} submit="Enregistrer les zones"
       measured={(shares, scale) => (
         <>
