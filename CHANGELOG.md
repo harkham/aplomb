@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/harkham/aplomb/compare/v0.10.0...v0.11.0) (2027-01-02)
+
+
+### Features
+
+* **zones:** select a surface by touching it, and put icons on the tools ([8c8c03a](https://github.com/harkham/aplomb/commit/8c8c03a63d6f407c5ce0b7fd919c7f4c9dcea304))
+
 ## [0.10.0](https://github.com/harkham/aplomb/compare/v0.9.0...v0.10.0) (2026-12-31)
 
 
